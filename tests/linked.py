@@ -224,6 +224,32 @@ def assessment(page):
     width_ok(page)
 
 
+def arrow_side(page):
+    # Locate the filled arrowhead on the actual overlay. The section and
+    # tangent are thin strokes. Only the arrow has a solid red interior.
+    return page.locator('.sx-view canvas').last.evaluate("""canvas=>{
+        const {width:w, height:h}=canvas;
+        const rgba=canvas.getContext('2d').getImageData(0,0,w,h).data;
+        const red=i=>rgba[4*i]===161 && rgba[4*i+1]===14 &&
+            rgba[4*i+2]===72 && rgba[4*i+3]===255;
+        let point=0, count=0, head=0, best=0;
+        for(let i=0; i<w*h; i++) {
+            if(rgba[4*i]===219 && rgba[4*i+1]===40 && rgba[4*i+2]===93) {
+                point+=i%w;
+                count++;
+            }
+            if(!red(i)) continue;
+            let filled=0;
+            for(let x=-3;x<=3;x++)
+                for(let y=-3;y<=3;y++)
+                    if(red(i+x+y*w)) filled++;
+            if(filled>best) {best=filled; head=i%w;}
+        }
+        if(!count || best<30) throw Error('Missing P or direction arrow, coverage '+best);
+        return head-point/count;
+    }""")
+
+
 def check_visibility(page, scene):
     view = page.locator('.sx-view')
     view.scroll_into_view_if_needed()
@@ -255,6 +281,7 @@ def check_visibility(page, scene):
         # Look across a ridge from the far side of the sin(xy) surface.
         initial = page.inner_text('.sx-live')
         assert 'Downhill' in initial
+        assert arrow_side(page) > 15
         box = view.bounding_box()
         x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
         page.mouse.move(x,y)
@@ -269,6 +296,7 @@ def check_visibility(page, scene):
             el.value=225; el.dispatchEvent(new Event('input'));
         }""")
         assert 'Uphill' in page.inner_text('.sx-live')
+        assert arrow_side(page) < -15
 
 
 def main(browser):
@@ -346,6 +374,9 @@ def main(browser):
         if scene in ('level', 'slope'):
             check_visibility(page, scene)
         if scene=='plane':
+            root = page.locator('.sx-fixed math msqrt')
+            assert root.locator('msup').count() == 2
+            assert ''.join(root.text_content().split()) == '9−x2−y2'
             page.press('input[type=range]','End')
             assert '−4' in page.inner_text('.sx-live').replace('-','−')
     page.goto(plain+'time.html')
