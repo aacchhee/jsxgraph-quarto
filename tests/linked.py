@@ -195,6 +195,18 @@ def assessment(page):
     page.wait_for_timeout(780)
     assert 'Velg' in out.inner_text(),out.inner_text()
     coords(a,1,0)
+    btn.click()
+    page.wait_for_function("document.querySelector('output').textContent === 'Riktig.'")
+    a.fill('[name=x]', '0.5')
+    assert answer(a) is None and a.input_value('[name=y]') == '0'
+    assert 'Velg punkt' in a.inner_text('.sx-live')
+    page.wait_for_function("document.querySelector('output').textContent === ''")
+    btn.click()
+    page.wait_for_function("document.querySelector('output').textContent.includes('Velg')")
+    a.fill('[name=x]', '2')
+    a.press('[name=x]', 'Enter')
+    assert answer(a) is None and 'Velg et punkt' in a.inner_text('.sx-error')
+    coords(a,1,0)
     btn.scroll_into_view_if_needed()
     page.wait_for_timeout(350)
     btn.click()
@@ -299,6 +311,61 @@ def check_visibility(page, scene):
         assert arrow_side(page) < -15
 
 
+def authoring(page):
+    def mount(scene, **options):
+        page.evaluate("""([scene, attrs])=>{
+            window.demo=mountSurfaceLesson(document.querySelector('#lesson'),scene,attrs);
+        }""", [scene, options])
+        page.wait_for_function("document.querySelector('.sx-map svg')?.clientWidth > 100")
+
+    mount('slope', angle='-45')
+    assert page.input_value('[type=range]') == '315'
+    assert '+0.883' in page.inner_text('.sx-live')
+    assert page.evaluate('demo.clear() && demo.answer().point === null')
+    assert not page.locator('.sx-map svg text').count()
+    mount('road', x='0.83')
+    assert page.input_value('[type=range]') == '0.85'
+    assert page.inner_text('.sx-slide output') == '0.85 km'
+    assert page.evaluate('demo.answer().point[0]') == .85
+    assert page.evaluate('demo.clear()')
+    mount('plane', a='2')
+    assert 'P is hidden' not in page.inner_text('.sx-rotate')
+    ticks = page.locator('.sx-map svg text').all_text_contents()
+    assert {'-2.25', '1.25', '0.75', '2.25'}.issubset(ticks), ticks
+    assert page.evaluate('demo.clear()')
+
+    mount('explorer', angle='-45', overlays='direction, gradient')
+    assert page.input_value('[name=angle]') == '-45'
+    assert page.is_checked('[name=gradient]')
+    page.fill('[name=angle]', '164.06')
+    assert 'E-4' in page.inner_text('.sx-live') and 'Downhill' in page.inner_text('.sx-live')
+    page.fill('[name=angle]', '525')
+    assert '(-0.966, 0.259)' in page.inner_text('.sx-live')
+    # Switching scale with overlays on must never project stale curves.
+    page.evaluate("""()=>{
+        const ceil = Math.ceil;
+        Math.ceil = x => {
+            if(x > 1e6) throw Error('Unexpected projected length ' + x);
+            return ceil(x);
+        };
+        try {
+            const input=document.querySelector('[name=formula]');
+            input.value='x/1000000000';
+            input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+        } finally { Math.ceil=ceil; }
+    }""")
+    assert 'E-9' in page.inner_text('.sx-scale')
+    assert 'Downhill' in page.inner_text('.sx-live')
+    coords(page, 2, 2)
+    page.select_option('.sx-head select', label='Hemisphere')
+    assert page.evaluate('demo.answer().point === null')
+    assert 'handle' not in page.inner_text('.sx-tip')
+    mount('explorer', expression='sin(')
+    page.check('[name=direction]')
+    page.click('.sx-view')
+    assert page.inner_text('.sx-error') and page.evaluate('demo.answer().point === null')
+
+
 def main(browser):
     context=browser.new_context(viewport={'width':1280,'height':940},has_touch=True)
     page=context.new_page()
@@ -379,8 +446,13 @@ def main(browser):
             assert ''.join(root.text_content().split()) == '9−x2−y2'
             page.press('input[type=range]','End')
             assert '−4' in page.inner_text('.sx-live').replace('-','−')
+    authoring(page)
     page.goto(plain+'time.html')
     assert page.locator('.sx-map svg').count()==4
+    page.route('**/surface.js', lambda route: route.abort())
+    page.goto(quarto+'surface.html')
+    page.locator('[role=alert]').first.wait_for()
+    assert 'local files' in page.locator('[role=alert]').first.inner_text()
     assert not errors,errors
     assert all(urlparse(u).hostname=='127.0.0.1' for u in requests)
     print('PASS linked browser, host, checker and offline tests')

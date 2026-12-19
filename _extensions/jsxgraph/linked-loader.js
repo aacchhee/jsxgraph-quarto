@@ -41,7 +41,20 @@
                     : ['math.js', 'surface.js', 'map.js', 'explorer.js', 'presets.js']),
             ];
             const files = ['jsxgraph.css', 'explorer.css', ...js];
-            const sources = await Promise.all(files.map(resource));
+            let sources;
+            try {
+                sources = await Promise.all(files.map(resource));
+            } catch (error) {
+                const message = document.createElement('p');
+                message.setAttribute('role', 'alert');
+                message.textContent = cfg.scene === 'horizontal'
+                    ? 'Figuren kunne ikke lastes inn. Last siden på nytt.'
+                    : 'The figure could not load its local files. Reload the page to try again.';
+                frame.hidden = true;
+                frame.before(message);
+                console.error(error);
+                return;
+            }
             const url = (name) => sources[files.indexOf(name)];
             frame.srcdoc = `<!doctype html><html lang="${cfg.scene === 'horizontal' ? 'nb' : 'en'}">
                 <meta charset="utf-8">
@@ -57,7 +70,15 @@
                 let figure;
                 const observer=new ResizeObserver(()=>{
                     if(!document.body.clientWidth)return;
-                    if(!figure)start();
+                    if(!figure){
+                        try {
+                            start();
+                        } catch (error) {
+                            observer.disconnect();
+                            lesson.setAttribute('role','alert');
+                            lesson.textContent = 'Cannot display this figure. ' + error.message;
+                        }
+                    }
                     parent.postMessage({type:'jsxgraph-linked-size',height:document.body.offsetHeight+8},'*');
                 });
                 observer.observe(document.body);

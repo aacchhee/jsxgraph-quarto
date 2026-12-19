@@ -49,6 +49,11 @@ type the assessment filters inspect. There is no raw HTML or JavaScript in QMD.
 | scene="circuit" t="0" | Voltage and phase from one time slider |
 | scene="horizontal" assessment_id="horizontal" | Unanswered point picker without derivative controls |
 
+Angles are in degrees. The Slope and Saddle sliders wrap negative angles,
+so `angle="-45"` selects 315°. Initial parameters snap to the same steps as
+the slider. For an editable explorer, supply both x and y or omit both.
+Use `overlays="gradient,direction"` and `angle="-45"` to show both arrows.
+
 The scene definitions are in the plugin's presets.js and time.js. For more
 options see its README. Quarto collects resources once per page. Only the
 2D assets are requested by the time activities. Sandboxed srcdoc frames
@@ -64,8 +69,10 @@ Use the [local parent](../horizontal.qmd) to exercise two independent
 providers. The iframe registers one QuartoAssessment response for both views.
 The JSON is {"point":null} or {"point":[x,y]}. The parent validates frame,
 assessment ID, protocol, version and request ID. The extra jsxgraph-selection
-event invalidates pending checks and removes the previous grade. This
-invalidation must also be implemented by any other asynchronous host.
+event invalidates pending checks and removes the previous grade. Typing in
+a coordinate field immediately clears the previous answer. Enter or Set point
+commits the new pair. Any other asynchronous host must also invalidate pending
+checks when it receives a selection change.
 
 The [CTM example](../examples/ctm-horizontal.qmd) is a sibling math-exercise
 block with a Python checker. The exact equations 4x(x²−1)=0 and 2y=0 give
@@ -104,13 +111,13 @@ frames. Cold and warm are first and second visits in the same context.
 
 | Page | Cold bytes | Warm bytes | Cold ms | Warm ms |
 | --- | ---: | ---: | ---: | ---: |
-| Plain | 1,067,617 | 0 | 608 | 376 |
-| Three-figure Quarto lesson | 1,840,438 | 0 | 646 | 435 |
+| Plain | 1,079,785 | 0 | 682 | 327 |
+| Three-figure Quarto lesson | 1,855,287 | 0 | 751 | 541 |
 
-The plain plugin adds 61,588 raw JS/CSS bytes beyond JSXGraph and the HTML
+The plain plugin adds 73,756 raw JS/CSS bytes beyond JSXGraph and the HTML
 wrapper. The shared JSXGraph JS and CSS total 1,001,781 bytes. Thirty
 synthetic drag samples after five warmups, one move per animation frame,
-gave median / p95 intervals of 16.7 / 17.2 ms on the map and 16.7 / 21.7 ms
+gave median / p95 intervals of 16.7 / 16.9 ms on the map and 19.1 / 24.2 ms
 while rotating. This is local timing, not a device guarantee. Real phones,
 alternate browser engines and a network outage before initial loading were
 not tested. The plain README covers numerical and projection limits.
