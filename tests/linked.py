@@ -224,6 +224,53 @@ def assessment(page):
     width_ok(page)
 
 
+def check_visibility(page, scene):
+    view = page.locator('.sx-view')
+    view.scroll_into_view_if_needed()
+    page.wait_for_function('document.querySelector(".sx-view canvas:last-child").width > 300')
+    if scene == 'level':
+        # At c=1 on the bowl the far arc is visible, but the near wall
+        # hides the leftmost part of the circle until we rotate upwards.
+        def opacity(elevation):
+            return view.locator('canvas').last.evaluate("""(canvas, e) => {
+                const {width: w, height: h} = canvas, scale = Math.min(w/3.31, h/3.05);
+                const ctx = canvas.getContext('2d');
+                // In mesh coordinates the circle has radius .5 and z = -.555.
+                const sample = (x,y) => {
+                    const u = w/2 + x*scale, v = h/2 + (.555*Math.cos(e)-y*Math.sin(e))*scale;
+                    const rgba = ctx.getImageData(Math.round(u)-2, Math.round(v)-2, 5, 5).data;
+                    return Math.max(...rgba.filter((_,i) => i%4===3));
+                };
+                return [sample(0,.5), sample(-.5,0)];
+            }""", elevation)
+
+        far, left = opacity(.52)
+        assert far > 230 and 50 < left < 180, (far, left)
+        for _ in range(6):
+            view.press('ArrowUp')
+        assert min(opacity(1.12)) > 230
+        page.click('.sx-reset')
+        assert opacity(.52) == [far, left]
+    elif scene == 'slope':
+        # Look across a ridge from the far side of the sin(xy) surface.
+        initial = page.inner_text('.sx-live')
+        assert 'Downhill' in initial
+        box = view.bounding_box()
+        x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+        page.mouse.move(x,y)
+        page.mouse.down()
+        page.mouse.move(x+165, y-46, steps=4)
+        page.mouse.up()
+        page.wait_for_selector('.sx-rotate:has-text("P is hidden")')
+        assert page.inner_text('.sx-live') == initial
+        page.click('.sx-reset')
+        assert 'P is hidden' not in page.inner_text('.sx-rotate')
+        page.locator('input[type=range]').evaluate("""el=>{
+            el.value=225; el.dispatchEvent(new Event('input'));
+        }""")
+        assert 'Uphill' in page.inner_text('.sx-live')
+
+
 def main(browser):
     context=browser.new_context(viewport={'width':1280,'height':940},has_touch=True)
     page=context.new_page()
@@ -296,6 +343,8 @@ def main(browser):
     for scene in ['level','saddle','plane','horizontal','road','slope']:
         page.select_option('select',scene)
         assert page.evaluate('Object.keys(JXG.boards).length')==1
+        if scene in ('level', 'slope'):
+            check_visibility(page, scene)
         if scene=='plane':
             page.press('input[type=range]','End')
             assert '−4' in page.inner_text('.sx-live').replace('-','−')
