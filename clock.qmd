@@ -1,0 +1,10 @@
+---
+title: "Two time signals"
+format: html
+filters: [jsxgraph]
+---
+
+Compare the signals just before and at the cutoff.
+
+```{.jsxgraph scene="clock" a="1" t="2"}
+```

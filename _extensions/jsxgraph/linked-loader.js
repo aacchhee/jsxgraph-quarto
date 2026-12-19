@@ -1,0 +1,79 @@
+// Resolve from Quarto's dependency directory, including on nested lesson pages.
+(() => {
+    const base = new URL('.', document.currentScript.src);
+    // Opaque sandbox origins have separate caches. Fetch each local file once
+    // here, then let each isolated document instantiate the same bytes.
+    const cache = new Map();
+    function resource(name) {
+        if (!cache.has(name))
+            cache.set(
+                name,
+                (async () => {
+                    const response = await fetch(new URL(name, base));
+                    if (!response.ok) throw Error('Cannot load ' + name);
+                    const blob = await response.blob();
+                    return new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => resolve(reader.result);
+                        reader.onerror = () => reject(reader.error);
+                        reader.readAsDataURL(blob);
+                    });
+                })(),
+            );
+        return cache.get(name);
+    }
+    function initialize() {
+        const frames = [...document.querySelectorAll('iframe[data-linked]')];
+        window.addEventListener('message', (event) => {
+            if (event.data?.type !== 'jsxgraph-linked-size') return;
+            const frame = frames.find((f) => event.source === f.contentWindow);
+            const height = event.data.height;
+            if (frame && Number.isFinite(height) && height > 0 && height < 10000)
+                frame.height = Math.ceil(height) + 2;
+        });
+        frames.forEach(async (frame) => {
+            const cfg = JSON.parse(frame.dataset.linked);
+            const js = [
+                'jsxgraphcore.js',
+                'boards.js',
+                ...(cfg.flat
+                    ? ['time.js']
+                    : ['math.js', 'surface.js', 'map.js', 'explorer.js', 'presets.js']),
+            ];
+            const files = ['jsxgraph.css', 'explorer.css', ...js];
+            const sources = await Promise.all(files.map(resource));
+            const url = (name) => sources[files.indexOf(name)];
+            frame.srcdoc = `<!doctype html><html lang="${cfg.scene === 'horizontal' ? 'nb' : 'en'}">
+                <meta charset="utf-8">
+                <link rel="stylesheet" href="${url('jsxgraph.css')}">
+                <link rel="stylesheet" href="${url('explorer.css')}">
+                <style>body{margin:4px;display:flow-root}</style>
+                <div id="lesson"></div>
+                ${js.map((file) => '<script src="' + url(file) + '"></script>').join('')}
+                <script src="data:text/javascript;base64,${frame.dataset.bridge}"></script>
+                <script>
+                const cfg=${JSON.stringify(cfg).replaceAll('<', '\\u003c')};
+                const lesson=document.getElementById('lesson');
+                let figure;
+                const observer=new ResizeObserver(()=>{
+                    if(!document.body.clientWidth)return;
+                    if(!figure)start();
+                    parent.postMessage({type:'jsxgraph-linked-size',height:document.body.offsetHeight+8},'*');
+                });
+                observer.observe(document.body);
+                function start(){
+                figure=(cfg.flat?mountTimeLesson:mountSurfaceLesson)(lesson,cfg.scene,cfg.attrs);
+                let revision=0;
+                if(figure.answer){
+                    JXG.QuartoAssessment.register({response:figure.answer});
+                    figure.onChange(()=>parent.postMessage({type:'jsxgraph-selection',assessmentId:cfg.id,revision:++revision},'*'));
+                }
+                }
+                addEventListener('pagehide',e=>{if(!e.persisted){observer.disconnect();figure?.destroy();}});
+                </script>`;
+        });
+    }
+    if (document.readyState === 'loading')
+        document.addEventListener('DOMContentLoaded', initialize, { once: true });
+    else initialize();
+})();

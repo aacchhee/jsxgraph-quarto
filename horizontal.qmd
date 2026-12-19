@@ -1,0 +1,19 @@
+---
+title: "Vannrett tangentplan"
+format: html
+filters: [jsxgraph, examples/parent.lua]
+---
+
+Velg et punkt på flaten der tangentplanet er vannrett. Du kan velge punktet på flaten eller i nivåkurvekartet.
+
+Avstanden fra svaret til et riktig punkt kan være høyst 0,08 i xy-planet.
+
+```{.jsxgraph scene="horizontal" assessment_id="horizontal"}
+```
+
+## Et nytt forsøk
+
+Prøv et annet punkt på samme flate.
+
+```{.jsxgraph scene="horizontal" assessment_id="second"}
+```

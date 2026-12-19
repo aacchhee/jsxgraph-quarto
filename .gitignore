@@ -2,3 +2,6 @@
 *.pdf
 *_files/
 
+
+/_extensions/jsxgraph/resources/linked/
+/surface.docx

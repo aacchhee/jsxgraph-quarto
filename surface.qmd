@@ -1,0 +1,34 @@
+---
+title: "How steep is the surface?"
+format:
+  html:
+    toc: false
+    grid:
+      body-width: 1080px
+filters: [jsxgraph]
+---
+
+Choose a point, then turn on **Directional derivative**. Turn the handle through half a circle. How does the sign of the slope change?
+
+```{.jsxgraph scene="explorer" assessment_id="terrain"}
+```
+
+## Two walks
+
+::: {.panel-tabset}
+
+### Along a road
+
+Where does the road first touch a level circle as its radius increases?
+
+```{.jsxgraph scene="road" x="0.8"}
+```
+
+### In a direction
+
+At (2, −1), compare the slopes at 45° and 225°. The profile uses signed distance along the chosen direction.
+
+```{.jsxgraph scene="slope" angle="45"}
+```
+
+:::

@@ -365,3 +365,7 @@ Check out a working example: [example.qmd](example.qmd).
 ## License
 
 MIT License. See [LICENSE](LICENSE) for details.
+
+## Linked surface lessons
+
+See [the build instructions and examples](docs/surface.md) for the optional, locally built scene extension.

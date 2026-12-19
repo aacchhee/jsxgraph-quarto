@@ -1,0 +1,41 @@
+---
+title: "Vannrett tangentplan"
+format: html
+filters: [ctm-assessment]
+ctm-assessment:
+  assets: local
+ai-feedback:
+  enabled: false
+math-exercise:
+  feedback: false
+---
+
+```{.jsxgraph scene="horizontal" assessment_id="horizontal"}
+```
+
+```{math-exercise}
+#| label: flat-plane
+#| mode: custom
+#| response: jsxgraph:horizontal
+#| embed-response: true
+#| checker: |
+#|   def check(response, symbols):
+#|       import math
+#|       tolerance = 0.08
+#|       p = response.get("point") if isinstance(response, dict) else False
+#|       if p is None and "point" in response:
+#|           return {"score": 0, "feedback": "Velg et punkt for å svare."}
+#|       if not (isinstance(p, list) and len(p) == 2 and all(
+#|               type(v) in (int, float) and -1.5 <= v <= 1.5 for v in p)):
+#|           return {"score": 0, "feedback": "Ugyldig punkt."}
+#|       x, y = p
+#|       # Exact equations: 4x(x²−1) = 0 and 2y = 0. Accept a graphical neighbourhood.
+#|       accepted = min(math.hypot(x-a, y) for a in [-1, 0, 1]) <= tolerance + 1e-15
+#|       if accepted:
+#|           return {"score": 1, "feedback": "Riktig."}
+#|       hint = abs(4*x*(x*x-1)) < 1e-7 or abs(2*y) < 1e-7
+#|       return {"score": 0, "feedback": "Se på snittet i den andre retningen også. Er tangenten vannrett i begge snittene?" if hint else "Prøv igjen."}
+
+Velg et punkt på flaten der tangentplanet er vannrett. Du kan velge punktet på flaten eller i nivåkurvekartet.
+Avstanden fra svaret til et riktig punkt kan være høyst 0,08 i xy-planet.
+```

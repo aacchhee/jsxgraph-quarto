@@ -270,7 +270,7 @@ function cssLinks(list) {
 end
 
 -- Render JSXGraph
-local function renderJsxgraph(globalOptions)
+local function renderJsxgraph(globalOptions, scenes)
 
     function CodeBlock(content)
         if not content.classes:includes("jsxgraph") then return end
@@ -290,6 +290,14 @@ local function renderJsxgraph(globalOptions)
         attr = content.attr.attributes
         if type(attr) == "userdata" then
             for k,v in pairs(attr) do options[k] = pandoc.utils.stringify(v) end
+        end
+
+        local linked
+        if options.scene then
+            linked = dofile(joinPath(lua_dir, "linked.lua"))
+            if not quarto.doc.is_format("html") or options.out == "svg" then
+                return linked(extension_dir, options)
+            end
         end
 
         -- Dimensions
@@ -870,6 +878,10 @@ board%s.reload = function() { window.location.reload(); };
 })();
 ]], assessment_id, id)
 
+            if linked then
+                return linked(extension_dir, options, assessment_id, assessment_bridge, scenes)
+            end
+
             -- Optional synchronous pre-loader, run before the MathJax script
             local preload_tag = ''
             local preload_src = resolvePreloadSrc(options.src_mjx_preload)
@@ -945,13 +957,18 @@ function Pandoc(doc)
         for k,v in pairs(globalOptions) do options[k] = pandoc.utils.stringify(v) end
     end
 
+    local scenes = {}
     -- Count the boards that will be exported statically, for the progress output
     doc:walk({CodeBlock = function(block)
-        if block.classes:includes("jsxgraph") and
+        if block.classes:includes("jsxgraph") and block.attributes.scene then
+            local scene = block.attributes.scene
+            if scene == "clock" or scene == "circuit" then scenes.time = true
+            else scenes.surface = true end
+        elseif block.classes:includes("jsxgraph") and
            (not quarto.doc.is_format("html") or (block.attributes.out or options.out) == 'svg') then
             static_total = static_total + 1
         end
     end})
 
-    return doc:walk(renderJsxgraph(options))
+    return doc:walk(renderJsxgraph(options, scenes))
 end
