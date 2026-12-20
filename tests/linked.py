@@ -1,4 +1,4 @@
-"""Run after rendering the three QMD files. No external service required."""
+"""Run after rendering surface, horizontal, clock, inline, scene3d and gallery. No external service required."""
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 import os
 import statistics
 import json
+import base64
 
 from playwright.sync_api import sync_playwright
 
@@ -263,9 +264,12 @@ def check_visibility(page, scene):
     view.scroll_into_view_if_needed()
     page.wait_for_function(INSPECT+".mode !== 'pending' && document.querySelector('.sx-view svg').clientWidth > 300")
     if scene == 'level':
-        # At c=1 on the bowl the far arc is visible, but the near wall hides the left part of
-        # the circle until we rotate upwards. [1,0,1] lies on the far arc; [0,1,1] (the spec's
-        # first choice) is hidden too: its sight line re-enters the bowl near (-1.7, -1.77).
+        # M9 (amended): at c=1 on the bowl the far arc is visible, but the near wall hides the
+        # left part of the circle until we rotate upwards. The visible far-arc point checked is
+        # [1,0,1], not [0,1,1] as first specified: at the reset camera (azimuth -0.55, elevation
+        # 0.52, z shown at 0.74 of the box) the sight line from (0,1,1) re-enters the bowl near
+        # (-1.70, -1.77, 6.0), inside the domain, so (0,1,1) really is hidden. The explorer browser
+        # test ray-casts through the displayed box and agrees. See docs/surface.md, "Checks".
         def state():
             return page.evaluate('''()=>{const i=document.querySelector('#lesson').explorer.inspect();
                 return [i.isOccluded([1,0,1]), i.isOccluded([-1,0,1]), i.lines.rim?.hidden ?? null]}''')
@@ -408,6 +412,8 @@ def inline_page(page):
         const n=s=>r.filter(u=>u.endsWith(s)).length;
         return [n('/jsxgraphcore.js'), n('/jsxgraph-surface.js'), n('/jsxgraph-time.js')]}''')
     assert stats == [1, 1, 1], stats
+    # share="true" on an assessed block is ignored: a URL must not pre-answer.
+    assert page.evaluate("'share' in JSON.parse(document.getElementById('inline-check').dataset.linked)") is False
     a = get_frame(page, '#inline-check')
     coords(a, 1, 0)
     btn = page.get_by_text('Sjekk svar').first
@@ -435,6 +441,149 @@ def scene3d(page):
     plot = hosts.nth(0)
     assert plot.evaluate("el=>['bowl','rings','helix'].every(id=>!!el.figure.object(id))")
     assert plot.locator('.sx-scene .sx-view svg').count() and hosts.nth(1).locator('.sx-scene').count()
+    shared_frame(page)
+
+
+def payload_state(page, key):
+    # The decoded share entry sx.<key> of the page hash, or None.
+    hash = page.evaluate('location.hash')
+    for part in hash.lstrip('#').split('&'):
+        if part.startswith('sx.'+key+'='):
+            data = part.split('=', 1)[1]
+            return json.loads(base64.urlsafe_b64decode(data + '=' * (-len(data) % 4)))
+    return None
+
+
+def shared_frame(page):
+    # U10 in frame mode: the sandboxed frame posts its payload, the page checks it and writes its
+    # own hash with replaceState, and answers with the URL that the frame's Copy link shows.
+    length = page.evaluate('history.length')
+    frame = page.locator('#torus-frame')
+    frame.scroll_into_view_if_needed()
+    f = frame.element_handle().content_frame()
+    f.wait_for_function("typeof figure !== 'undefined' && figure.inspect().mode !== 'pending'")
+    f.evaluate('figure.setCamera({azimuth: 0.25, elevation: 0.35})')
+    page.wait_for_function("location.hash.includes('sx.torus-frame=')")
+    assert page.evaluate('history.length') == length
+    state = payload_state(page, 'torus-frame')
+    assert state['k'] == 'scene' and abs(state['cam']['azimuth'] - 0.25) < 1e-6, state
+    f.click('.sx-share')
+    f.wait_for_selector('.sx-share-link')
+    link = f.input_value('.sx-share-link')
+    assert link.startswith(quarto+'scene3d.html#') and 'sx.torus-frame=' in link, link
+    # A message that does not come from the frame is ignored by the page.
+    page.evaluate("postMessage({type:'jsxgraph-share',key:'torus-frame',payload:'e30'},'*')")
+    page.wait_for_timeout(100)
+    assert payload_state(page, 'torus-frame') == state
+    page.reload()
+    frame = page.locator('#torus-frame')
+    frame.scroll_into_view_if_needed()
+    f = frame.element_handle().content_frame()
+    f.wait_for_function("typeof figure !== 'undefined' && figure.inspect().mode !== 'pending'")
+    cam = f.evaluate('figure.camera()')
+    assert abs(cam['azimuth'] - 0.25) < 1e-6 and abs(cam['elevation'] - 0.35) < 1e-6, cam
+    page.goto('about:blank')
+
+
+GALLERY = [('mobius', 'en', 'mobius', 4), ('intersect', 'en', 'intersect', 4), ('vectors', 'en', 'vectors', 7),
+           ('wave', 'en', 'wave', 2), ('coordinates', 'en', 'coordinates', 4), ('planes', 'en', 'planes', 5),
+           ('frenet', 'en', 'frenet', 2), ('critical', 'en', 'critical', None), ('lagrange', 'en', 'lagrange', None),
+           ('wave', 'nb', 'wave-nb', 2)]
+WAIT_MOUNT = """el=>new Promise((done,fail)=>{const t=Date.now(),check=()=>{
+    if(el.figure && el.figure.inspect().mode!=='pending') return done();
+    if(el.previousElementSibling?.getAttribute('role')==='alert') return fail(Error(el.previousElementSibling.textContent));
+    Date.now()-t>15000 ? fail(Error('not mounted')) : setTimeout(check,50);};check();})"""
+WAIT_PLAY = """el=>new Promise((done,fail)=>{const t=performance.now(),check=()=>
+    el.figure.inspect().params.a!==1 ? done() : performance.now()-t>1000 ? fail(Error('a did not change in 1 s')) :
+    requestAnimationFrame(check);check();})"""
+WAIT_CRITICAL = """el=>new Promise((done,fail)=>{const t=Date.now(),check=()=>
+    el.figure.inspect().analysis?.critical?.length===4 ? done() : Date.now()-t>10000 ? fail(Error('no analysis')) :
+    setTimeout(check,50);check();})"""
+WAIT_LAMBDA = """el=>new Promise((done,fail)=>{const t=Date.now(),check=()=>
+    /λ/.test(el.querySelector('.sx-readout')?.textContent||'') ? done() : Date.now()-t>10000 ? fail(Error('no λ readout')) :
+    setTimeout(check,50);check();})"""
+WINDOW_INFO = """el=>{const n=el.nextElementSibling,i=el.figure.inspect();
+    return {fallback: n && n.tagName==='NOSCRIPT' ? n.textContent.trim() : '', objects: Object.keys(i.objects||{}).length,
+            mode: i.mode, share: el.querySelectorAll('.sx-share').length,
+            error: (el.querySelector('.sx-error')?.textContent||'').trim()}}"""
+
+
+def gallery_host(page, i):
+    host = page.locator('div.jsxgraph-scene').nth(i)
+    host.evaluate('el=>el.scrollIntoView()')
+    host.evaluate(WAIT_MOUNT)
+    return host
+
+
+def gallery(page):
+    # The CalcPlot3D windows (FEATURES §8.4, §9): every window inline, mounted, with its fallback.
+    page.set_viewport_size({'width':1280,'height':940})
+    page.goto(quarto+'gallery.html')
+    hosts = page.locator('div.jsxgraph-scene')
+    assert hosts.count() == len(GALLERY) and page.locator('iframe').count() == 0
+    cfgs = page.evaluate("""()=>[...document.querySelectorAll('div.jsxgraph-scene')].map(el=>{
+        const c=JSON.parse(el.dataset.linked);return [c.scene,c.lang,c.share&&c.share.key,el.lang]})""")
+    assert cfgs == [[s, l, k, l] for s, l, k, _ in GALLERY], cfgs
+    for i, (scene, lang, key, count) in enumerate(GALLERY):
+        host = gallery_host(page, i)
+        info = host.evaluate(WINDOW_INFO)
+        assert len(info['fallback']) > 60 and info['share'] == 1 and not info['error'], (scene, info)
+        assert info['mode'] in ('webgl2', 'webgl1', 'cpu'), (scene, info)
+        if count is not None:
+            assert info['objects'] == count, (scene, info)
+        if scene == 'wave':
+            play = host.locator('.sx-play')
+            assert play.inner_text() == ('Spill av' if lang == 'nb' else 'Play'), play.inner_text()
+            if lang == 'nb':
+                assert info['fallback'].startswith('Flateskaren')
+                assert host.locator('label.sx-control span').first.inner_text().strip() == 'Oppløsning'
+                continue
+            play.click()
+            host.evaluate(WAIT_PLAY)
+            play.click()
+        elif scene == 'frenet':
+            assert 'κ' in host.evaluate('el=>el.figure.inspect().readouts.F')
+        elif scene == 'critical':
+            host.evaluate(WAIT_CRITICAL)
+            marks = host.evaluate("el=>[...el.querySelectorAll('.sx-map .sx-mark')].map(n=>n.dataset.type).filter(Boolean).sort()")
+            assert marks == ['max', 'min', 'saddle', 'saddle'], marks
+        elif scene == 'lagrange':
+            host.evaluate(WAIT_LAMBDA)
+    # Share round trip on planes: rotate, reload with the hash, the camera is restored.
+    planes = gallery_host(page, 5)
+    view = planes.locator('.sx-view')
+    view.scroll_into_view_if_needed()
+    box = view.bounding_box()
+    x, y = box['x'] + box['width']/2, box['y'] + box['height']/2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x+90, y+25, steps=6)
+    page.mouse.up()
+    page.wait_for_function("location.hash.includes('sx.planes=')")
+    page.wait_for_timeout(600)
+    before = planes.evaluate('el=>el.figure.camera()')
+    shared = payload_state(page, 'planes')['cam']
+    assert abs(shared['azimuth'] - before['azimuth']) < 1e-5 and abs(before['azimuth'] + 0.55) > 0.05, (shared, before)
+    # Lagrange: move P on the map; the point travels in the link too.
+    lagrange = gallery_host(page, 8)
+    field = lagrange.locator(FIELD).first
+    field.scroll_into_view_if_needed()
+    r = field.bounding_box()
+    page.mouse.click(r['x'] + r['width']*0.3, r['y'] + r['height']*0.3)
+    page.wait_for_function("location.hash.includes('sx.lagrange=')")
+    page.wait_for_timeout(600)
+    point = lagrange.evaluate('el=>el.figure.answer().point')
+    assert point != [1, 0] and payload_state(page, 'lagrange')['p'] is not None, point
+    page.reload()
+    planes = gallery_host(page, 5)
+    after = planes.evaluate('el=>el.figure.camera()')
+    for k in ('azimuth', 'elevation'):
+        assert abs(after[k] - shared[k]) < 1e-6, (k, after, shared)
+    lagrange = gallery_host(page, 8)
+    again = lagrange.evaluate('el=>el.figure.answer().point')
+    assert all(abs(a - b) < 1e-5 for a, b in zip(again, point)), (again, point)
+    width_ok(page)
+    page.goto('about:blank')
 
 
 def no_webgl(browser):
@@ -541,6 +690,7 @@ def main(browser):
     lazy_frames(page)
     inline_page(page)
     scene3d(page)
+    gallery(page)
     page.set_viewport_size({'width':1080,'height':850})
     before=len(requests)
     page.goto(quarto+'clock.html')

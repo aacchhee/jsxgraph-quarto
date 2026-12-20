@@ -371,4 +371,8 @@ MIT License. See [LICENSE](LICENSE) for details.
 See [the build instructions and examples](docs/surface.md) for the optional, locally built scene extension:
 interactive surface lessons and [3D plots](docs/surface.md#3d-plots) (`scene="plot3d"` with a JSON `spec`), in
 sandboxed frames or [inline in the page](docs/surface.md#frames-lazy-frames-and-inline-scenes)
-(`jsxgraph: {scene-frame: inline}`).
+(`jsxgraph: {scene-frame: inline}`). The [3D gallery](gallery.qmd) shows the ready-made windows: a Möbius
+strip, two intersecting surfaces, gradient and normal vectors, a parameter slider with Play, cylindrical and
+spherical graphs, planes and lines, a space curve with its Frenet frame, critical points and Lagrange
+multipliers. Scenes can keep their state in the page address ([shareable links](docs/surface.md#shareable-links),
+`share="true"`) and take Norwegian texts with `lang="nb"`.

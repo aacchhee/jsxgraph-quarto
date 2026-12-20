@@ -8,6 +8,43 @@
         displayError: 'Cannot display this figure. ',
     };
     const text = (cfg, key) => cfg.messages?.[key] ?? english[key];
+
+    // Shareable links (FEATURES §4.4): entries sx.<key>=<payload> of this page's hash. The loader
+    // only moves payloads that match PAYLOAD; the plugin decodes and validates them field by field.
+    const PAYLOAD = /^[A-Za-z0-9_-]{1,4000}$/;
+    const MAX_HASH = 8000;
+    const hashParts = () => {
+        const hash = location.hash.replace(/^#/, '');
+        if (hash.length > MAX_HASH) return null;
+        return hash ? hash.split('&') : [];
+    };
+    function readEntry(key) {
+        const head = 'sx.' + key + '=',
+            part = hashParts()?.find((p) => p.startsWith(head)),
+            payload = part?.slice(head.length);
+        return payload && PAYLOAD.test(payload) ? payload : null;
+    }
+    // Replaces (or appends) this key's entry with replaceState; false when the hash would be too long.
+    function writeEntry(key, payload) {
+        const parts = hashParts();
+        if (!parts) return false;
+        const head = 'sx.' + key + '=',
+            i = parts.findIndex((p) => p.startsWith(head));
+        if (i >= 0) parts[i] = head + payload;
+        else parts.push(head + payload);
+        const hash = parts.join('&');
+        if (hash.length > MAX_HASH) return false;
+        history.replaceState(history.state, '', location.href.replace(/#.*$/, '') + '#' + hash);
+        return true;
+    }
+    // cfg.share.initial: the payload in the page hash when the scene mounts, or null.
+    function withShare(cfg) {
+        if (cfg.share && typeof cfg.share.key === 'string') cfg.share.initial = readEntry(cfg.share.key);
+        else delete cfg.share;
+        return cfg;
+    }
+    // Lesson attributes plus the scene language (labels, locale; surface scenes only).
+    const lessonAttrs = (cfg) => (cfg.module === 'time' ? cfg.attrs : { ...cfg.attrs, lang: cfg.lang });
     // One bundle per module, built by `make surface` in ../jsxgraph.
     const bundle = (cfg) => (cfg.module === 'time' ? 'jsxgraph-time.js' : 'jsxgraph-surface.js');
     const read = (el) => JSON.parse(el.dataset.linked);
@@ -63,7 +100,7 @@
     }
 
     async function frame(el) {
-        const cfg = read(el);
+        const cfg = withShare(read(el));
         const js = ['jsxgraphcore.js', bundle(cfg)];
         const files = ['jsxgraph.css', 'explorer.css', ...js];
         let sources;
@@ -75,6 +112,7 @@
         }
         const url = (name) => sources[files.indexOf(name)];
         const lang = String(cfg.lang ?? 'en').replace(/[^\w-]/g, '');
+        cfg.lessonAttrs = lessonAttrs(cfg);
         el.srcdoc = `<!doctype html><html lang="${lang}">
                 <meta charset="utf-8">
                 <link rel="stylesheet" href="${url('jsxgraph.css')}">
@@ -103,11 +141,17 @@
                 });
                 observer.observe(document.body);
                 function start(){
-                figure=(cfg.module==='time'?mountTimeLesson:mountSurfaceLesson)(lesson,cfg.scene,cfg.attrs);
+                figure=(cfg.module==='time'?mountTimeLesson:mountSurfaceLesson)(lesson,cfg.scene,cfg.lessonAttrs);
                 let revision=0;
                 if(figure.answer){
                     JXG.QuartoAssessment.register({response:figure.answer});
                     figure.onChange(()=>parent.postMessage({type:'jsxgraph-selection',assessmentId:cfg.id,revision:++revision},'*'));
+                }
+                // Shared state goes to the parent, which writes its own URL hash.
+                if(cfg.share&&globalThis.SurfaceShare&&typeof figure.shareState==='function'){
+                    const key=cfg.share.key;
+                    SurfaceShare.attach(figure,{key,initial:SurfaceShare.decode(cfg.share.initial),button:true,
+                        post:payload=>parent.postMessage({type:'jsxgraph-share',id:cfg.id,key,payload},'*')});
                 }
                 }
                 addEventListener('pagehide',e=>{if(!e.persisted){observer.disconnect();figure?.destroy();}});
@@ -150,7 +194,7 @@
     }
     const mounted = new Set();
     function inline(host, ready) {
-        const cfg = read(host);
+        const cfg = withShare(read(host));
         let started = false;
         const resize = new ResizeObserver(() => {
             if (started || !host.clientWidth) return;
@@ -171,9 +215,15 @@
                 // Mount into a child: lessons own their root's class list and children.
                 const node = document.createElement('div');
                 host.replaceChildren(node);
-                host.figure = lesson(node, cfg.scene, cfg.attrs);
+                host.figure = lesson(node, cfg.scene, lessonAttrs(cfg));
                 host.dataset.mounted = '';
                 mounted.add(host);
+                if (cfg.share && window.SurfaceShare && typeof host.figure.shareState === 'function')
+                    host.share = window.SurfaceShare.attach(host.figure, {
+                        key: cfg.share.key,
+                        initial: window.SurfaceShare.decode(cfg.share.initial),
+                        button: true,
+                    });
             } catch (error) {
                 alert(host, cfg, text(cfg, 'displayError') + error.message, error);
             }
@@ -183,12 +233,26 @@
     function initialize() {
         const frames = [...document.querySelectorAll('iframe[data-linked]')];
         const hosts = [...document.querySelectorAll('div.jsxgraph-scene[data-linked]')];
+        // Tells a shared frame the page URL, which its Copy link button uses.
+        const sendURL = (frame, key) =>
+            frame.contentWindow?.postMessage({ type: 'jsxgraph-share-url', key, url: location.href }, '*');
         window.addEventListener('message', (event) => {
-            if (event.data?.type !== 'jsxgraph-linked-size') return;
+            const type = event.data?.type;
+            if (type !== 'jsxgraph-linked-size' && type !== 'jsxgraph-share') return;
             const frame = frames.find((f) => event.source === f.contentWindow);
+            if (!frame) return;
+            const share = read(frame).share;
+            if (type === 'jsxgraph-share') {
+                // Only the frame's own key and a plain base64url payload; the frame's plugin and the
+                // next reader validate the content.
+                const { key, payload } = event.data;
+                if (!share || key !== share.key || typeof payload !== 'string' || !PAYLOAD.test(payload)) return;
+                if (writeEntry(key, payload)) sendURL(frame, key);
+                return;
+            }
             const height = event.data.height;
-            if (frame && Number.isFinite(height) && height > 0 && height < 10000)
-                frame.height = Math.ceil(height) + 2;
+            if (Number.isFinite(height) && height > 0 && height < 10000) frame.height = Math.ceil(height) + 2;
+            if (share) sendURL(frame, share.key);
         });
         // Start every transfer at load, so lazy scenes need no network later.
         const modules = new Set([...frames, ...hosts].map((el) => read(el).module ?? 'surface'));

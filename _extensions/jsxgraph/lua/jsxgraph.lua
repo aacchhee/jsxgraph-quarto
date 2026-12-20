@@ -301,6 +301,8 @@ local function renderJsxgraph(globalOptions, scenes)
 
         local linked
         if options.scene then
+            -- The block identifier (#id) names the scene's share key (linked.lua).
+            if content.identifier and content.identifier ~= "" then options.block_identifier = content.identifier end
             linked = linkedScenes()
             if not quarto.doc.is_format("html") or options.out == "svg" then
                 return linked.render(extension_dir, options)

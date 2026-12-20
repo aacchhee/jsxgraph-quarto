@@ -23,3 +23,12 @@ A translucent torus with a helix on it and normal vectors.
 
 ```{.jsxgraph scene="parametric"}
 ```
+
+## A shared frame
+
+With `frame="eager"` and `share="true"` the torus is a sandboxed frame whose
+state (camera, controls) is kept in this page's address. The frame sends it to
+the page, which checks it and writes the hash.
+
+```{#torus-frame .jsxgraph scene="parametric" frame="eager" share="true"}
+```

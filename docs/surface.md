@@ -20,6 +20,7 @@ quarto render horizontal.qmd
 quarto render clock.qmd
 quarto render inline.qmd
 quarto render scene3d.qmd
+quarto render gallery.qmd
 quarto render surface.qmd --to docx
 python3 -m http.server 4321 --bind 127.0.0.1
 ```
@@ -41,8 +42,8 @@ The sync copies these files to `_extensions/jsxgraph/resources/linked/`
 | explorer.css | `extensions/surface/` | lesson styles, scoped to `.sx` |
 | scenes.json | `extensions/surface/` | scene names, attributes, languages, messages and descriptions |
 
-Open /surface.html, /horizontal.html, /clock.html, /inline.html or
-/scene3d.html. Serve the files over HTTP because the Quarto loader fetches
+Open /surface.html, /horizontal.html, /clock.html, /inline.html,
+/scene3d.html or /gallery.html. Serve the files over HTTP because the Quarto loader fetches
 local dependencies. Copy the built _extensions/jsxgraph directory to another
 Quarto project to use the filter. Keep the generated resource directory.
 The plain version runs from extensions/surface/index.html in the JSXGraph tree.
@@ -71,6 +72,15 @@ type the assessment filters inspect. There is no raw HTML or JavaScript in QMD.
 | scene="horizontal" assessment_id="horizontal" | Unanswered point picker without derivative controls |
 | scene="plot3d" spec='{…}' | A 3D plot of the objects in `spec` (see below) |
 | scene="parametric" | A translucent torus with a helix and normal vectors |
+| scene="mobius" | A Möbius strip: two-sided shading, curves across the seam, a point on the strip |
+| scene="intersect" | A paraboloid and a plane as two graphs, and their intersection curve |
+| scene="vectors" | Gradient and normal at a draggable point, and three vectors a, b, a × b |
+| scene="wave" a="1" | z = a sin x cos y with a slider and Play for a ∈ [0, 2] |
+| scene="coordinates" | Graphs in spherical and cylindrical coordinates, and x = f(y, z), y = f(x, z) |
+| scene="planes" | A plane by point and normal, a line by point and direction, the trace curve |
+| scene="frenet" s="1" | Viviani's curve with T, N, B, the osculating circle and κ, τ; Play moves the point |
+| scene="critical" | Critical points classified by the second-derivative test, with examples |
+| scene="lagrange" | Extrema of xy on x² + y² = c with ∇f, ∇g and λ |
 
 Angles are in degrees. The Slope and Saddle sliders wrap negative angles,
 so `angle="-45"` selects 315°. Initial parameters snap to the same steps as
@@ -82,8 +92,9 @@ The scene definitions live in the plugin, not in this extension:
 attributes it accepts, its language and its text, and `presets.js` and
 `time.js` hold the behaviour. The filter reads `scenes.json` when it renders.
 An unknown scene stops the render with the list of valid names. An attribute
-the scene does not take (from x, y, a, t, c, angle, expression, overlays and
-spec) gives a warning and is dropped. The loader knows no scene names. It
+the scene does not take (from x, y, a, s, t, c, angle, expression, overlays and
+spec) gives a warning and is dropped. On `wave` and `frenet`, `a` and `s` set
+the initial value of the scene's parameter (clamped to the slider). The loader knows no scene names. It
 gets the module, language and messages of each scene from the filter.
 
 Non-HTML output uses the scene's short mathematical explanation from
@@ -101,16 +112,58 @@ double quotes. Without `spec` the scene shows a default plot.
 ```
 ````
 
-Object types are `graph`, `parametric`, `curve`, `vector`, `point` and
-`levels`. Optional keys are `box`, `boxAspect`, `camera`, `resolution`,
-`zClip` and `controls`. Expressions use the same restricted parser as the
-explorer, with x and y, u and v, or t. The plugin README in
-`extensions/surface/` documents every key. [scene3d.qmd](../scene3d.qmd)
-shows both 3D scenes.
+Object types are `graph` (also `axis: "x"` or `"y"`), `parametric`,
+`cylindrical`, `spherical`, `plane`, `curve`, `line`, `vector`, `point`,
+`levels`, `intersection`, `gradient`, `normal` and `frame`. Optional keys are
+`box`, `boxAspect`, `camera`, `resolution`, `zClip`, `controls` and `params`
+(sliders, with Play for animated ones). Expressions use the same restricted
+parser as the explorer, with x and y, u and v, t, r, theta, phi or rho, and the
+declared parameters. The plugin README in `extensions/surface/` documents every
+key. [scene3d.qmd](../scene3d.qmd) shows the 3D scenes and a shared frame.
 
-Status: the plugin's SurfaceScene renderer is still being written. Until it
-lands, `plot3d` and `parametric` render but show "Cannot display this figure"
-in the browser.
+### The 3D gallery
+
+[gallery.qmd](../gallery.qmd) mounts one window per ready-made scene, inline
+and shared: `mobius`, `intersect`, `vectors`, `wave`, `coordinates`, `planes`,
+`frenet`, `critical` and `lagrange`, and `wave` once more with `lang="nb"`.
+Each window has a heading, one paragraph and the scene's description as its
+fallback (`<noscript>`, non-HTML output, or the error state).
+
+### Languages
+
+`scenes.json` gives each scene a `lang` and an English `description`; new
+scenes also have `i18n.nb.description`. A block's `lang="nb"`, or `lang: nb` in
+the document, selects the Norwegian description as the fallback, the Norwegian
+load and display messages, and the Norwegian UI strings (`labels.nb` in
+`scenes.json`: controls, Play, Copy link, the curvature readout, the critical
+point and Lagrange readouts). A scene whose own language is Norwegian
+(`horizontal`) stays Norwegian.
+
+### Shareable links
+
+With `share="true"` on a block, or `jsxgraph: {scene-share: true}` in the
+front matter (and `share="false"` on a block to opt out), a surface scene keeps
+its state in the page address: camera, slider values, points, controls, and
+for explorers the point, angle, overlays and formula. A **Copy link** button
+copies the address. The entry is `#sx.<key>=<payload>`; other parts of the hash
+are kept, and the address is changed with `history.replaceState`, so the back
+button is not affected. The key is the block identifier (`#planes-demo`), else
+the scene name with `-2`, `-3`, … for repeats in document order. A block
+identifier also becomes the element id. Pages that rely on scrolling to an
+anchor should not turn sharing on.
+
+Sharing is always off for blocks with `assessment_id` or `iframe_id`: a link
+must not carry an answer. Time scenes are not shared.
+
+The loader reads `sx.<key>` when the scene mounts and passes on only a
+payload that matches `^[A-Za-z0-9_-]{1,4000}$` (a hash over 8000 characters is
+ignored). The plugin decodes it into a small plain JSON object and validates
+every field again (ranges, known ids, the formula through the restricted
+parser); invalid fields are skipped. Inline scenes write the hash themselves.
+A frame posts `{type: 'jsxgraph-share', key, payload}` to the page; the loader
+accepts it only from that frame's window, for that frame's key and with a
+payload matching the pattern, writes the hash and answers with
+`{type: 'jsxgraph-share-url', url}`, which the frame's Copy link uses.
 
 ## Frames, lazy frames and inline scenes
 
@@ -176,7 +229,8 @@ demonstration of the bridge.
 
 ## Checks
 
-Render the five HTML pages first. In ../jsxgraph, the plugin has its own unit
+Render the six HTML pages first (surface, horizontal, clock, inline, scene3d
+and gallery). In ../jsxgraph, the plugin has its own unit
 and browser tests (see its `extensions/surface/README.md`).
 
 ```sh
@@ -193,10 +247,24 @@ switches offline after load, and checks real UI interactions, 320 px touch
 emulation, disposal, hidden tabs, the parent and the example checker. It also
 checks that frames with an id load at once and others only near the viewport,
 that inline.qmd transfers JSXGraph once and still grades its framed scene,
-the Norwegian load error, and the 3D plots on scene3d.qmd. The run overwrites
+the Norwegian load error, and the 3D plots on scene3d.qmd. On gallery.qmd it
+mounts every window, plays `wave` (a changes within a second), reads the
+frenet κ readout, the four critical points, the λ readout and the Norwegian
+Play button, and round-trips shared links: the `planes` camera and the
+`lagrange` point survive a reload, and a shared frame on scene3d.qmd writes the
+page hash through the share bridge. The run overwrites
 the [desktop](../screenshots/desktop.png) and [phone](../screenshots/phone.png)
 screenshots; restore them with `git checkout screenshots` unless you mean to
 update them.
+
+### Test amendments
+
+- M9 (visibility on the `level` lesson): the visible far-arc point is
+  [1, 0, 1], not [0, 1, 1] as first specified. At the reset camera (azimuth
+  −0.55, elevation 0.52, z shown at 0.74 of the box) the sight line from
+  (0, 1, 1) re-enters the bowl near (−1.70, −1.77, 6.0), inside the domain, so
+  that point really is hidden. The explorer's browser test ray-casts through
+  the displayed box and agrees with `isOccluded`.
 
 One Chromium headless run, Linux, 1280 × 940 CSS pixels, no throttling,
 uncompressed HTTP and max-age 3600. Browser transferSize includes estimated

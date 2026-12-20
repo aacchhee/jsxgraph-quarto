@@ -1,0 +1,95 @@
+---
+title: "3D gallery"
+format:
+  html:
+    toc: true
+    grid:
+      body-width: 1080px
+filters: [jsxgraph]
+jsxgraph:
+  scene-frame: inline
+  scene-share: true
+---
+
+Each window below is one scene of the plugin, mounted in the page. Drag to turn
+a view. The state of every window (camera, sliders, points) is kept in the page
+address, so **Copy link** gives a link that opens the page as you see it. The
+text under each heading is also the fallback when the figure cannot run.
+
+## A parametric surface: the Möbius strip
+
+A parametric surface with two-sided shading. The edge and the centre line are
+drawn on the surface and stay correct where the strip is glued to itself.
+
+```{.jsxgraph scene="mobius"}
+```
+
+## Two surfaces and their intersection
+
+Two graphs in one scene, each in its own colour. The red curve is where they
+meet. Click a surface: the front-most one is picked.
+
+```{.jsxgraph scene="intersect"}
+```
+
+## Gradient, normal and vectors
+
+The gradient and the normal vector at a point on a surface, and three vectors
+from one corner. Arrows behind the surface fade.
+
+```{.jsxgraph scene="vectors"}
+```
+
+## A parameter with Play
+
+A slider for the parameter a in z = a sin x cos y. Press **Play** to animate it.
+
+```{.jsxgraph scene="wave"}
+```
+
+## Other coordinates
+
+Graphs in spherical and cylindrical coordinates, and graphs x = f(y, z) and
+y = f(x, z).
+
+```{.jsxgraph scene="coordinates"}
+```
+
+## Planes, lines and the trace curve
+
+A plane given by a point and a normal vector, a line given by a point and a
+direction, and the trace of the plane on a paraboloid.
+
+```{.jsxgraph scene="planes"}
+```
+
+## A space curve and its moving frame
+
+Viviani's curve with the unit tangent, normal and binormal and the osculating
+circle at a moving point. The readout gives the curvature and the torsion.
+
+```{.jsxgraph scene="frenet"}
+```
+
+## Critical points
+
+The critical points of f(x, y), found numerically and classified by the
+second-derivative test. Try the examples in the menu.
+
+```{.jsxgraph scene="critical"}
+```
+
+## Lagrange multipliers
+
+Extrema of f on a constraint curve g(x, y) = c. Move P on the circle and watch
+the gradients.
+
+```{.jsxgraph scene="lagrange"}
+```
+
+## På norsk
+
+Den samme figuren med norske tekster. Trykk **Spill av** for å endre a.
+
+```{#wave-nb .jsxgraph scene="wave" lang="nb"}
+```

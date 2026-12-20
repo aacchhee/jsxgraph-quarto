@@ -18,8 +18,10 @@ a sandboxed frame, so an assessment host can address it.
 ## A framed, assessed scene
 
 Choose a point where the tangent plane is horizontal, then check the answer.
+The block asks for `share="true"`, but sharing stays off for assessed scenes:
+a link must not carry an answer.
 
-```{.jsxgraph scene="horizontal" assessment_id="inline-check"}
+```{.jsxgraph scene="horizontal" assessment_id="inline-check" share="true"}
 ```
 
 ## Along a road

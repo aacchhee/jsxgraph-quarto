@@ -5,7 +5,8 @@ local here = pandoc.path.directory(debug.getinfo(1, 'S').source:sub(2))
 local default_dir = pandoc.path.directory(here)
 
 -- Every attribute a lesson may take. Only the keys listed in the scene's `attrs` are passed on.
-local vocabulary = {'x', 'y', 'a', 't', 'c', 'angle', 'expression', 'overlays', 'spec'}
+-- Parameter names (a, s) set the initial value of a scene parameter.
+local vocabulary = {'x', 'y', 'a', 's', 't', 'c', 'angle', 'expression', 'overlays', 'spec'}
 local modes = {eager = true, lazy = true, inline = true}
 
 local loaded = {}
@@ -44,8 +45,14 @@ local function contains(list, value)
     return false
 end
 
--- descriptionTemplate is used when one of its placeholders is given as an attribute.
-local function describe(scene, opt)
+-- The text fallback: `fallback`, else the scene's description in `lang` (scenes.json i18n), else
+-- descriptionTemplate when one of its placeholders is given as an attribute, else the description.
+local function describe(scene, opt, lang)
+    if opt.fallback then return opt.fallback end
+    local translated = lang and (scene.i18n or {})[lang]
+    if lang ~= scene.lang and type(translated) == 'table' and translated.description then
+        return translated.description
+    end
     local template = scene.descriptionTemplate
     if template then
         local templated = false
@@ -84,10 +91,51 @@ local function module(name)
     return entry(name).module
 end
 
+-- The scene's language: the block's `lang` attribute when scenes.json has messages for it, else
+-- nb when the document is Norwegian (Bokmål), else the scene's own `lang`.
+local function language(dir, scene, opt)
+    local messages = data(dir).messages or {}
+    local primary = function(value)
+        return value and pandoc.utils.stringify(value):lower():match('^(%a+)') or nil
+    end
+    local block = primary(opt.lang)
+    if block and messages[block] then return block end
+    if primary(quarto.metadata.get('lang')) == 'nb' and messages.nb then return 'nb' end
+    return scene.lang or 'en'
+end
+
+-- Shareable links (FEATURES §4.4). Opt in with share="true" on the block or
+-- `jsxgraph: {scene-share: true}` in the document (share="false" opts a block out). Never for
+-- assessed blocks: a URL must not pre-answer. The key is the block identifier, else the scene name
+-- with -2, -3, … for repeats in document order. Keys match /^[a-z0-9][a-z0-9-]{0,31}$/.
+local taken = {}
+local function slug(text)
+    local key = tostring(text or ''):lower():gsub('[^a-z0-9-]', '-'):gsub('^[^a-z0-9]+', ''):sub(1, 32)
+    return key:match('^[a-z0-9][a-z0-9-]*$') and key or nil
+end
+local function shareKey(opt)
+    local base = slug(opt.block_identifier) or slug(opt.scene) or 'scene'
+    local key, n = base, 1
+    while taken[key] do
+        n = n + 1
+        local suffix = '-' .. n
+        key = base:sub(1, 32 - #suffix) .. suffix
+    end
+    taken[key] = true
+    return key
+end
+local function sharing(opt, scene)
+    if opt.assessment_id or opt.iframe_id or scene.module ~= 'surface' then return false end
+    local value = opt.share
+    if value == nil then value = opt['scene-share'] end
+    return value == 'true'
+end
+
 local function render(dir, opt, id, bridge, scenes)
     local name = opt.scene
     local scene = entry(name, dir)
-    if not bridge then return pandoc.Para({pandoc.Str(opt.fallback or describe(scene, opt))}) end
+    local lang = language(dir, scene, opt)
+    if not bridge then return pandoc.Para({pandoc.Str(describe(scene, opt, lang))}) end
     assert(id:match("^[%w_.:%-]+$"), "Use a simple JSXGraph assessment_id")
     local attrs = {}
     for _, key in ipairs(vocabulary) do
@@ -99,7 +147,6 @@ local function render(dir, opt, id, bridge, scenes)
             end
         end
     end
-    local lang = scene.lang or 'en'
     local messages = {}
     for key, value in pairs((data(dir).messages or {})[lang] or {}) do messages[key] = value end
     for key, value in pairs(scene.messages or {}) do messages[key] = value end
@@ -117,17 +164,29 @@ local function render(dir, opt, id, bridge, scenes)
         name='jsxgraph-linked', version='1', scripts={pandoc.path.join({dir, 'linked-loader.js'})},
         resources=resources
     })
+    -- Every block takes a key (so repeats count in document order); only shared blocks use it.
+    local key = shareKey(opt)
+    local share = nil
+    if sharing(opt, scene) then share = {key=key} end
+    -- The loader adds share.initial (the payload of sx.<key> in the page hash) before mounting.
     local cfg = escape(quarto.json.encode({id=id, scene=name, attrs=attrs, module=scene.module,
-        lang=lang, messages=messages, mode=how}))
-    local fallback = escape(opt.fallback or describe(scene, opt))
+        lang=lang, messages=messages, mode=how, share=share}))
+    local fallback = escape(describe(scene, opt, lang))
+    -- A block identifier (#id) becomes the element id, so the page can link to the figure.
+    -- Assessed blocks keep their assessment id; cfg.id stays the bridge's id either way.
+    local element_id = id
+    if not (opt.assessment_id or opt.iframe_id) and opt.block_identifier and
+        opt.block_identifier:match('^[%w_.:%-]+$') then
+        element_id = opt.block_identifier
+    end
     if how == 'inline' then
         return pandoc.RawBlock('html', string.format(
             '<div class="jsxgraph-scene" id="%s" data-linked="%s" lang="%s"></div><noscript>%s</noscript>',
-            id, cfg, escape(lang), fallback))
+            element_id, cfg, escape(lang), fallback))
     end
     return pandoc.RawBlock('html', string.format(
         '<iframe id="%s" title="JSXGraph · %s" sandbox="allow-scripts" style="display:block;width:100%%;border:0" height="620" data-linked="%s" data-bridge="%s"></iframe><noscript>%s</noscript>',
-        id, name, cfg, quarto.base64.encode(bridge), fallback))
+        element_id, name, cfg, quarto.base64.encode(bridge), fallback))
 end
 
 return {render = render, module = module}
