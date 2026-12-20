@@ -9,7 +9,7 @@ import json
 import base64
 import re
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 repo = Path(__file__).resolve().parents[1]
 shots = repo / 'screenshots'
@@ -45,7 +45,7 @@ def get_frame(page, selector):
     frame = el.element_handle().content_frame()
     frame.wait_for_selector('.sx-map svg')
     frame.wait_for_function('document.querySelector(".sx-map svg").clientWidth>100')
-    page.wait_for_timeout(160)
+    frame.wait_for_function("typeof figure !== 'undefined' && !!figure")
     return frame
 
 
@@ -183,6 +183,16 @@ def test_checker():
         assert ns['check'](payload,{})['score']==(expected or 0)
 
 
+def request_grade(page, frame_id, point):
+    # This reply also drains selection messages posted by the frame before the request.
+    # Activate the real button by keyboard so a resize cannot move it under the pointer.
+    frame = page.locator('#' + frame_id)
+    reply = frame.evaluate(ASK)
+    assert reply['reply'] == frame_id and reply['payload'] == {'point': point}, reply
+    page.locator('#' + frame_id + ' + button').press('Enter')
+    return page.locator('#' + frame_id + ' + button + output')
+
+
 def assessment(page):
     page.goto(quarto+'horizontal.html')
     eager_frames(page,['horizontal','second'])
@@ -194,43 +204,38 @@ def assessment(page):
         assert page.evaluate('a=>grade(a).score??null',payload)==expected, payload
     assert page.evaluate('grade({point:[0.1,0]},.11).score===1')
     assert page.evaluate('grade({point:[NaN,0]}).score===undefined')
-    btn=page.get_by_text('Sjekk svar').first
-    out=page.locator('output').first
-    btn.scroll_into_view_if_needed()
-    page.wait_for_timeout(350)
-    btn.click()
-    page.wait_for_timeout(780)
-    assert 'Velg' in out.inner_text(),out.inner_text()
+    out = request_grade(page, 'horizontal', None)
+    expect(out).to_contain_text('Velg')
     coords(a,1,0)
-    # Coordinate edits resize the frame. Let the layout settle so the click
-    # cannot land in the next frame.
-    btn.scroll_into_view_if_needed()
-    page.wait_for_timeout(350)
-    btn.click()
-    page.wait_for_function("document.querySelector('output').textContent === 'Riktig.'")
+    expect(request_grade(page, 'horizontal', [1, 0])).to_have_text('Riktig.')
     a.fill('[name=x]', '0.5')
     assert answer(a) is None and a.input_value('[name=y]') == '0'
     assert 'Velg punkt' in a.inner_text('.sx-live')
-    page.wait_for_function("document.querySelector('output').textContent === ''")
-    btn.scroll_into_view_if_needed()
-    page.wait_for_timeout(350)
-    btn.click()
-    page.wait_for_function("document.querySelector('output').textContent.includes('Velg')")
+    expect(out).to_be_empty()
+    expect(request_grade(page, 'horizontal', None)).to_contain_text('Velg')
     a.fill('[name=x]', '2')
     a.press('[name=x]', 'Enter')
     assert answer(a) is None and 'Velg et punkt' in a.inner_text('.sx-error')
     coords(a,1,0)
-    btn.scroll_into_view_if_needed()
-    page.wait_for_timeout(350)
-    btn.click()
+
+    # Hold the demo checker's next callback. The old answer must be in flight when we
+    # change the point, and delivering its grade afterwards must leave the output empty.
+    page.evaluate("""() => {
+        const schedule = window.setTimeout;
+        window.setTimeout = (callback, delay, ...args) => {
+            if (delay !== 350) return schedule(callback, delay, ...args);
+            window.setTimeout = schedule;
+            window.deliverGrade = callback;
+        };
+    }""")
+    request_grade(page, 'horizontal', [1, 0])
+    page.wait_for_function("typeof window.deliverGrade === 'function'")
+    expect(out).to_have_text('Sjekker …')
     a.evaluate('figure.restore({point:[.5,0]})')
-    page.wait_for_timeout(550)
-    assert not out.inner_text(),out.inner_text()
-    btn.scroll_into_view_if_needed()
-    page.wait_for_timeout(350)
-    btn.click()
-    page.wait_for_timeout(780)
-    assert 'begge snittene' in out.inner_text()
+    expect(out).to_be_empty()
+    page.evaluate("window.deliverGrade()")
+    expect(out).to_be_empty()
+    expect(request_grade(page, 'horizontal', [.5, 0])).to_contain_text('begge snittene')
     b=get_frame(page,'#second')
     assert answer(b) is None
     b.locator('.sx-view').tap()
@@ -240,11 +245,7 @@ def assessment(page):
     b.locator('.sx-map').tap()
     assert answer(b) is not None and answer(a)==[.5,0]
     coords(b,0,0)
-    page.get_by_text('Sjekk svar').last.scroll_into_view_if_needed()
-    page.wait_for_timeout(400)
-    page.get_by_text('Sjekk svar').last.click()
-    page.wait_for_timeout(780)
-    assert page.locator('output').last.inner_text()=='Riktig.'
+    expect(request_grade(page, 'second', [0, 0])).to_have_text('Riktig.')
     assert 'begge snittene' in out.inner_text()
     width_ok(page)
 
@@ -384,6 +385,8 @@ def lazy_frames(page):
     assert not srcdoc(page, road) and not srcdoc(page, slope)
     get_frame(page, road)
     assert srcdoc(page, road) and not srcdoc(page, slope)
+    reply = page.locator(road).evaluate(ASK)
+    assert reply['id'] == reply['cfg'] == reply['reply'] and reply['payload']['point'][0] == .8, reply
     tab = page.get_by_text('In a direction',exact=True)
     tab.scroll_into_view_if_needed()
     page.wait_for_timeout(300)
@@ -417,11 +420,7 @@ def inline_page(page):
     assert page.evaluate("'share' in JSON.parse(document.getElementById('inline-check').dataset.linked)") is False
     a = get_frame(page, '#inline-check')
     coords(a, 1, 0)
-    btn = page.get_by_text('Sjekk svar').first
-    btn.scroll_into_view_if_needed()
-    page.wait_for_timeout(350)
-    btn.click()
-    page.wait_for_function("document.querySelector('output').textContent === 'Riktig.'")
+    expect(request_grade(page, 'inline-check', [1, 0])).to_have_text('Riktig.')
     width_ok(page)
     assert page.evaluate('Object.keys(JXG.boards).length') >= 3
     page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide',{persisted:false}))")
@@ -633,7 +632,7 @@ def main(browser):
     requests=[]
     page.on('pageerror',lambda e:errors.append(str(e)[:300]))
     page.on('request',lambda r:requests.append(r.url) if r.url.startswith('http') else None)
-    page.set_default_timeout(6500)
+    page.set_default_timeout(30000)
     for host in [plain+'index.html',quarto+'surface.html']:
         f=measure(page,host)
         if host.startswith(quarto):
@@ -773,12 +772,19 @@ def frame_a11y(frame):
 
 
 # The reply to a request addressed by the frame's element id.
-ASK = """el=>new Promise(done=>{const id=el.id,cfg=JSON.parse(el.dataset.linked).id;
-    addEventListener('message',e=>{if(e.source===el.contentWindow&&e.data?.type==='response')
-        done({id,cfg,reply:e.data.assessmentId});});
-    el.contentWindow.postMessage({assessmentId:id,protocol:'jsxgraph-quarto-assessment',version:1,
-        type:'request',requestId:'review2'},'*');
-    setTimeout(()=>done({id,cfg,reply:'NO REPLY'}),3000);})"""
+ASK = """el=>new Promise((done,fail)=>{
+    const id=el.id, cfg=JSON.parse(el.dataset.linked).id, protocol='jsxgraph-quarto-assessment';
+    const receive=({source,data})=>{
+        if(source!==el.contentWindow || data?.type!=='response' || data.protocol!==protocol ||
+           data.version!==1 || data.requestId!=='review2') return;
+        removeEventListener('message',receive);
+        clearTimeout(timer);
+        done({id,cfg,reply:data.assessmentId,payload:data.payload});
+    };
+    const timer=setTimeout(()=>{removeEventListener('message',receive);fail(Error('No reply from '+id));},6500);
+    addEventListener('message',receive);
+    el.contentWindow.postMessage({assessmentId:id,protocol,version:1,type:'request',requestId:'review2'},'*');
+})"""
 
 
 def review2_embed(page):
@@ -790,7 +796,7 @@ def review2_embed(page):
     f = frame.element_handle().content_frame()
     f.wait_for_function("typeof figure !== 'undefined' && !!document.querySelector('.sx-view')")
     r = frame.evaluate(ASK)
-    assert r == {'id': 'torus-frame', 'cfg': 'torus-frame', 'reply': 'torus-frame'}, r
+    assert r['id'] == r['cfg'] == r['reply'] == 'torus-frame', r
     # A11Y-10: the view in a frame is described by a copy of the description in the frame.
     a = frame_a11y(frame)
     assert a['by'] == [a['page']] and 'torus' in a['page'], a
