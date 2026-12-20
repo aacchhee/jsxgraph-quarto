@@ -33,13 +33,9 @@
         });
         frames.forEach(async (frame) => {
             const cfg = JSON.parse(frame.dataset.linked);
-            const js = [
-                'jsxgraphcore.js',
-                'boards.js',
-                ...(cfg.flat
-                    ? ['time.js']
-                    : ['math.js', 'surface.js', 'map.js', 'explorer.js', 'presets.js']),
-            ];
+            const module = cfg.module ?? (cfg.flat ? 'time' : 'surface');
+            // One bundle per module, built by `make surface` in ../jsxgraph.
+            const js = ['jsxgraphcore.js', module === 'time' ? 'jsxgraph-time.js' : 'jsxgraph-surface.js'];
             const files = ['jsxgraph.css', 'explorer.css', ...js];
             let sources;
             try {
@@ -65,7 +61,7 @@
                 ${js.map((file) => '<script src="' + url(file) + '"></script>').join('')}
                 <script src="data:text/javascript;base64,${frame.dataset.bridge}"></script>
                 <script>
-                const cfg=${JSON.stringify(cfg).replaceAll('<', '\\u003c')};
+                const cfg=${JSON.stringify({ ...cfg, module }).replaceAll('<', '\\u003c')};
                 const lesson=document.getElementById('lesson');
                 let figure;
                 const observer=new ResizeObserver(()=>{
@@ -83,7 +79,7 @@
                 });
                 observer.observe(document.body);
                 function start(){
-                figure=(cfg.flat?mountTimeLesson:mountSurfaceLesson)(lesson,cfg.scene,cfg.attrs);
+                figure=(cfg.module==='time'?mountTimeLesson:mountSurfaceLesson)(lesson,cfg.scene,cfg.attrs);
                 let revision=0;
                 if(figure.answer){
                     JXG.QuartoAssessment.register({response:figure.answer});

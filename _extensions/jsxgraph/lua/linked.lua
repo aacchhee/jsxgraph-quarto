@@ -28,13 +28,11 @@ return function(dir, opt, id, bridge, scenes)
         if opt[key] then attrs[key] = opt[key] end
     end
     local flat = name == 'clock' or name == 'circuit'
-    local files = {'linked/jsxgraphcore.js','linked/jsxgraph.css','linked/boards.js','linked/explorer.css'}
-    if scenes.time then table.insert(files, 'linked/time.js') end
-    if scenes.surface then
-        for _,file in ipairs({'surface','math','map','explorer','presets'}) do
-            table.insert(files, 'linked/' .. file .. '.js')
-        end
-    end
+    local module = flat and 'time' or 'surface'
+    -- Bundles built by `make surface` in ../jsxgraph, staged by scripts/sync-surface.py.
+    local files = {'linked/jsxgraphcore.js','linked/jsxgraph.css','linked/explorer.css'}
+    if scenes.time then table.insert(files, 'linked/jsxgraph-time.js') end
+    if scenes.surface then table.insert(files, 'linked/jsxgraph-surface.js') end
     local resources = {}
     for _,file in ipairs(files) do
         table.insert(resources, pandoc.path.join({dir,'resources',file}))
@@ -43,7 +41,7 @@ return function(dir, opt, id, bridge, scenes)
         name='jsxgraph-linked', version='1', scripts={pandoc.path.join({dir,'linked-loader.js'})},
         resources=resources
     })
-    local cfg = quarto.json.encode({id=id,scene=name,attrs=attrs,flat=flat})
+    local cfg = quarto.json.encode({id=id,scene=name,attrs=attrs,flat=flat,module=module})
     return pandoc.RawBlock('html',string.format(
         '<iframe id="%s" title="JSXGraph · %s" sandbox="allow-scripts" style="display:block;width:100%%;border:0" height="620" data-linked="%s" data-bridge="%s"></iframe><noscript>%s</noscript>',
         id,name,escape(cfg),quarto.base64.encode(bridge),escape(opt.fallback or description)))

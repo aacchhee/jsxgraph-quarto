@@ -31,6 +31,7 @@ Thread(target=server.serve_forever, daemon=True).start()
 origin = 'http://127.0.0.1:%d/' % server.server_port
 plain = origin+'jsxgraph/extensions/surface/'
 quarto = origin+'jsxgraph-quarto/'
+FIELD = '.sx-map [data-sx=field], .sx-map > canvas'
 
 
 def get_frame(page, selector):
@@ -80,7 +81,7 @@ def exercise(page, f):
     f.click('.sx-view')
     p=answer(f)
     assert p!=[.5,.25] and all(-2<=v<=2 for v in p)
-    f.click('.sx-map canvas',force=True,position={'x':40,'y':60})
+    f.locator(FIELD).first.click(force=True,position={'x':40,'y':60})
     assert answer(f)!=p
     entry='input[name=formula]'
     f.fill(entry,'sin(')
@@ -94,7 +95,7 @@ def exercise(page, f):
         f.check('[type=checkbox][name='+key+']')
     live=f.inner_text('.sx-live')
     assert '2.828' in live and 'Uphill' in live and '(2, 2)' in live, live
-    field=f.locator('.sx-map canvas')
+    field=f.locator(FIELD).first
     field.scroll_into_view_if_needed()
     r=field.bounding_box()
     def pixel(x,y):
@@ -119,7 +120,7 @@ def exercise(page, f):
 def sizes(page):
     return page.evaluate("""()=>{
       const r=[...performance.getEntriesByType('navigation'),...performance.getEntriesByType('resource')].filter(e=>e.name.startsWith('http')&&!e.name.endsWith('favicon.ico'));
-      return {bytes:r.reduce((s,e)=>s+e.transferSize,0), decoded:r.reduce((s,e)=>s+e.decodedBodySize,0),core:r.filter(e=>e.name.endsWith('jsxgraphcore.js')).length};
+      return {bytes:r.reduce((s,e)=>s+e.transferSize,0), decoded:r.reduce((s,e)=>s+e.decodedBodySize,0),core:r.filter(e=>e.name.endsWith('jsxgraphcore.js')).length,surface:r.filter(e=>e.name.endsWith('jsxgraph-surface.js')).length};
     }""")
 
 
@@ -135,7 +136,7 @@ def measure(page,url):
         time=round(page.evaluate('performance.now()'))
         stats=sizes(page)
         print(url.split('/')[-1],run,stats,'ready ms',time,flush=True)
-        assert stats['core']==1
+        assert stats['core']==1 and stats['surface']==1, stats
         if run=='cold':
             page.goto('about:blank')
     return f
@@ -322,7 +323,7 @@ def authoring(page):
     assert page.input_value('[type=range]') == '315'
     assert '+0.883' in page.inner_text('.sx-live')
     assert page.evaluate('demo.clear() && demo.answer().point === null')
-    assert not page.locator('.sx-map svg text').count()
+    assert not page.locator('.sx-map svg text:visible').count()
     mount('road', x='0.83')
     assert page.input_value('[type=range]') == '0.85'
     assert page.inner_text('.sx-slide output') == '0.85 km'
@@ -430,7 +431,8 @@ def main(browser):
     before=len(requests)
     page.goto(quarto+'clock.html')
     clock=get_frame(page,'iframe')
-    assert not any(url.endswith(('/surface.js','/explorer.js','/map.js','/math.js')) for url in requests[before:])
+    assert not any(url.endswith('/jsxgraph-surface.js') for url in requests[before:])
+    assert sum(url.endswith('/jsxgraph-time.js') for url in requests[before:])==1, requests[before:]
     assert '2.00, 1.00' in clock.inner_text('.sx-controls')
     clock.locator('input').last.evaluate("el=>{el.value=4;el.dispatchEvent(new Event('input'))}")
     assert '0.00, 0.00' in clock.inner_text('.sx-controls')
@@ -449,7 +451,7 @@ def main(browser):
     authoring(page)
     page.goto(plain+'time.html')
     assert page.locator('.sx-map svg').count()==4
-    page.route('**/surface.js', lambda route: route.abort())
+    page.route('**/jsxgraph-surface.js', lambda route: route.abort())
     page.goto(quarto+'surface.html')
     page.locator('[role=alert]').first.wait_for()
     assert 'local files' in page.locator('[role=alert]').first.inner_text()
@@ -461,4 +463,5 @@ def main(browser):
 if __name__=='__main__':
     test_checker()
     with sync_playwright() as pw:
-        main(pw.chromium.launch(executable_path=os.getenv('CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox']))
+        default='/opt/pw-browsers/chromium' if os.path.exists('/opt/pw-browsers/chromium') else '/usr/bin/chromium'
+        main(pw.chromium.launch(executable_path=os.getenv('CHROMIUM',default),args=['--no-sandbox']))
