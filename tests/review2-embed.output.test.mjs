@@ -9,6 +9,17 @@ import { cleanup, findQuarto, renderProject } from './support/render.mjs';
 const quarto = findQuarto();
 const skip = quarto ? false : 'Quarto not found (set QUARTO or put quarto on the PATH)';
 
+// The board workflow runs from an ordinary clone without staged plugin assets. Only scene
+// metadata enters the filter. Browser coverage in linked.py uses the real pinned runtime.
+function renderScenes(document, scenes) {
+  const prefix = '_extensions/jsxgraph/resources/linked/';
+  const files = { 'a.qmd': document };
+  for (const name of ['jsxgraphcore.js', 'jsxgraph-surface.js', 'jsxgraph.css', 'explorer.css'])
+    files[prefix + name] = '';
+  files[prefix + 'scenes.json'] = JSON.stringify({ messages: { en: {}, nb: {} }, scenes });
+  return renderProject({ quarto, files, doc: 'a.qmd' });
+}
+
 const block = (attrs) => ['```{' + attrs + '}', '```', ''];
 const QMD = [
   '---', 'title: t', 'filters: [jsxgraph]', '---', '',
@@ -24,7 +35,9 @@ const unescape = (text) => text.replace(/&quot;/g, '"').replace(/&lt;/g, '<').re
 const attr = (tag, name) => tag.match(new RegExp('\\s' + name + '="([^"]*)"'))?.[1];
 
 test('the frame id, cfg.id and the bridge id are one id; a taken block identifier is refused', { skip }, () => {
-  const r = renderProject({ quarto, files: { 'a.qmd': QMD }, doc: 'a.qmd' });
+  const scenes = Object.fromEntries(['road', 'horizontal', 'slope', 'saddle'].map(name =>
+    [name, { module: 'surface', lang: 'en', description: name }]));
+  const r = renderScenes(QMD, scenes);
   try {
     assert.equal(r.status, 0, r.stderr);
     const hosts = [...r.html.matchAll(/<(iframe|div)\b[^>]*\bdata-linked="[^"]*"[^>]*>/g)].map(([tag, kind]) => {
@@ -62,22 +75,15 @@ test('translated explorer fallbacks use the authored formula and translated coor
     ...block('.jsxgraph scene="explorer"'),
     ...block('.jsxgraph scene="explorer" fallback="Forfatterens tekst"')
   ].join('\n');
-  const prefix = '_extensions/jsxgraph/resources/linked/';
-  // Only the metadata is needed to exercise the filter. Keep this test independent of a sibling build.
-  const files = { 'a.qmd': document };
-  for (const name of ['jsxgraphcore.js', 'jsxgraph-surface.js', 'jsxgraph.css', 'explorer.css'])
-    files[prefix + name] = '';
-  files[prefix + 'scenes.json'] = JSON.stringify({
-    messages: { en: {}, nb: {} },
-    scenes: { explorer: {
+  const r = renderScenes(document, {
+    explorer: {
       module: 'surface', lang: 'en', attrs: ['x', 'y', 'expression'], description: 'Default',
       defaults: { x: '0.5', y: '0.25', expression: 'x*y' },
       descriptionTemplate: 'Study {expression} at ({x}, {y}).',
       i18n: { nb: { description: 'Standardtekst', defaults: { x: '0,5', y: '0,25' },
         descriptionTemplate: 'Undersøk {expression} i ({x}; {y}).' } }
-    } }
+    }
   });
-  const r = renderProject({ quarto, files, doc: 'a.qmd' });
   try {
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual([...r.html.matchAll(/<noscript>(.*?)<\/noscript>/g)].map(m => m[1]), [
