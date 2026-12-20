@@ -237,6 +237,12 @@ The inline figures use a single fork build in the page. The two runtimes have
 separate `JXG` globals. Ordinary blocks still need their own local assets for
 offline use and require a browser policy that permits data-URL frames.
 
+At most six surface WebGL contexts are live across a page. When more
+figures could run, visible frames take slots and the inline figures share
+the rest. A frame leaving the viewport returns its slot before another
+frame receives it. Figures without a slot use the CPU wireframe or an
+offscreen snapshot until a context is available.
+
 A hidden figure (for example in an inactive tab) waits for a positive layout
 width. The parent accepts size messages only from its own frames. Page
 teardown releases resources. If a local file cannot be loaded, the scene shows

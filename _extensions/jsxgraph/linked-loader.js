@@ -125,7 +125,81 @@
         observer.observe(el);
     }
 
-    async function frame(el, share) {
+    // A sandboxed frame has its own GLBudget. Start it without a slot and acknowledge a
+    // revocation only after its live context has been released. This function also runs in srcdoc.
+    function frameBudget(id) {
+        const budget = globalThis.JXG?.GL3D?.GLBudget;
+        if (!budget) return;
+        budget.max = 0;
+        function onBudget({ source, data }) {
+            if (source !== parent || data?.type !== 'jsxgraph-gl-budget' || data.id !== id) return;
+            if (data.max !== 0 && data.max !== 1) return;
+            budget.max = data.max;
+            if (data.max === 0 && budget.live() === 0)
+                parent.postMessage({ type: 'jsxgraph-gl-released', id }, '*');
+        }
+        addEventListener('message', onBudget);
+        addEventListener('pagehide', event => {
+            if (!event.persisted) removeEventListener('message', onBudget);
+        });
+    }
+
+    // Page-wide GL limit. Only active on pages that can exceed it across windows. Frames
+    // outside the viewport return their slot immediately. Inline figures share the remainder.
+    function pageBudget(frames, hosts) {
+        const limit = 6;
+        const surface = el => read(el).module === 'surface';
+        const candidates = frames.filter(surface);
+        if (!candidates.length || candidates.length + hosts.filter(surface).length <= limit) return null;
+        const visible = new Set(), active = new Set(), releasing = new Set();
+        let inlineBudget;
+        const post = (frame, max) =>
+            frame.contentWindow.postMessage({ type: 'jsxgraph-gl-budget', id: frame.id, max }, '*');
+
+        function update() {
+            const wanted = new Set([...visible].filter(f => f.contentWindow && f.dataset.loaded !== undefined)
+                .slice(0, limit));
+            for (const f of active) {
+                if (!f.contentWindow) {
+                    active.delete(f);
+                    releasing.delete(f);
+                } else if (!wanted.has(f) && !releasing.has(f)) {
+                    releasing.add(f);
+                    post(f, 0);
+                }
+            }
+            // Keep counting outgoing slots until their owners acknowledge the release.
+            const grants = [...wanted].filter(f => !active.has(f)).slice(0, limit - active.size);
+            if (inlineBudget) inlineBudget.max = limit - active.size - grants.length;
+            for (const f of grants) {
+                active.add(f);
+                post(f, 1);
+            }
+        }
+        const observer = new IntersectionObserver(entries => {
+            for (const { target, isIntersecting } of entries) {
+                if (isIntersecting) visible.add(target);
+                else visible.delete(target);
+            }
+            update();
+        });
+        for (const frame of candidates) observer.observe(frame);
+        return {
+            update,
+            setInline(budget) {
+                inlineBudget = budget;
+                update();
+            },
+            released(frame, id) {
+                if (frame.id !== id || !releasing.delete(frame)) return;
+                active.delete(frame);
+                update();
+            },
+            disconnect() { observer.disconnect(); }
+        };
+    }
+
+    async function frame(el, share, budget) {
         const cfg = read(el);
         const js = ['jsxgraphcore.js', bundle(cfg)];
         const files = ['jsxgraph.css', 'explorer.css', ...js];
@@ -157,6 +231,7 @@
                 <script src="data:text/javascript;base64,${el.dataset.bridge}"></script>
                 <script>
                 const cfg=${JSON.stringify(cfg).replaceAll('<', '\\u003c')};
+                ${budget && cfg.module === 'surface' ? `(${frameBudget})(cfg.id);` : ''}
                 const lesson=document.getElementById('lesson');
                 let figure;
                 const observer=new ResizeObserver(()=>{
@@ -272,6 +347,7 @@
     function initialize() {
         const frames = [...document.querySelectorAll('iframe[data-linked]')];
         const hosts = [...document.querySelectorAll('div.jsxgraph-scene[data-linked]')];
+        const budget = pageBudget(frames, hosts);
         const shared = new Map();
         for (const frame of frames) {
             const key = read(frame).share?.key;
@@ -298,9 +374,10 @@
         if (shared.size) window.addEventListener('hashchange', onHashChange);
         function onMessage(event) {
             const type = event.data?.type;
-            if (type !== 'jsxgraph-linked-size' && type !== 'jsxgraph-share') return;
+            if (type !== 'jsxgraph-linked-size' && type !== 'jsxgraph-share' && type !== 'jsxgraph-gl-released') return;
             const frame = event.source && frames.find((f) => event.source === f.contentWindow);
             if (!frame) return;
+            if (type === 'jsxgraph-gl-released') return budget?.released(frame, event.data.id);
             const share = shared.get(frame);
             if (type === 'jsxgraph-share') {
                 // Only the frame's own key and a plain base64url payload.
@@ -315,12 +392,16 @@
             const height = event.data.height;
             if (!(Number.isFinite(height) && height > 0 && height < 10000)) return;
             frame.height = Math.ceil(height) + 2;
-            frame.dataset.loaded = '';
+            if (frame.dataset.loaded === undefined) {
+                frame.dataset.loaded = '';
+                budget?.update();
+            }
             if (share) syncFrame(frame, share);
         }
         window.addEventListener('message', onMessage);
         window.addEventListener('pagehide', (event) => {
             if (event.persisted) return;
+            budget?.disconnect();
             window.removeEventListener('message', onMessage);
             window.removeEventListener('hashchange', onHashChange);
         });
@@ -331,13 +412,15 @@
                 blob(name).catch(() => {});
         for (const el of frames) {
             // Explicit ids are addressed by assessment hosts: load those at once.
-            const start = () => frame(el, shared.get(el));
+            const start = () => frame(el, shared.get(el), budget);
             if (read(el).mode === 'lazy') whenVisible(el, start);
             else start();
         }
         if (hosts.length) {
             const inlineModules = new Set(hosts.map((el) => read(el).module ?? 'surface'));
-            const ready = inlineRuntime(inlineModules);
+            const ready = inlineRuntime(inlineModules).then(() => {
+                if (inlineModules.has('surface')) budget?.setInline(window.JXG?.GL3D?.GLBudget);
+            });
             ready.catch(() => {});
             for (const host of hosts) inline(host, ready);
             addEventListener('pagehide', (event) => {
