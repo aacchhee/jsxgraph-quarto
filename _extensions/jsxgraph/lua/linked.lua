@@ -45,10 +45,49 @@ local function contains(list, value)
     return false
 end
 
--- The text fallback: `fallback`, else the scene's description in `lang` (scenes.json i18n), else
--- descriptionTemplate when one of its placeholders is given as an attribute, else the description.
+-- Object type names for the description of an author's `spec` (CRIT-3).
+local spec_names = {
+    en = {graph = 'graph', parametric = 'parametric surface', spherical = 'spherical graph',
+        cylindrical = 'cylindrical graph', plane = 'plane', levels = 'level curves', curve = 'space curve',
+        line = 'line', intersection = 'intersection curve', point = 'point', vector = 'vector',
+        normal = 'normal vector', gradient = 'gradient vector', frame = 'Frenet frame'},
+    nb = {graph = 'graf', parametric = 'parametrisert flate', spherical = 'graf i kulekoordinater',
+        cylindrical = 'graf i sylinderkoordinater', plane = 'plan', levels = 'nivåkurver', curve = 'romkurve',
+        line = 'linje', intersection = 'skjæringskurve', point = 'punkt', vector = 'vektor',
+        normal = 'normalvektor', gradient = 'gradientvektor', frame = 'Frenet-ramme'}
+}
+-- A block with `spec` draws the author's scene, not the preset's: the preset's description would
+-- describe another figure. This one lists the object types; authors should give fallback="…".
+local function describe_spec(opt, lang)
+    local ok, spec = pcall(quarto.json.decode, opt.spec)
+    local objects = ok and type(spec) == 'table' and type(spec.objects) == 'table' and spec.objects or {}
+    local names = spec_names[lang] or spec_names.en
+    local seen, list = {}, {}
+    for _, o in ipairs(objects) do
+        local name = type(o) == 'table' and names[o.type]
+        if name and not seen[name] then
+            seen[name] = true
+            table.insert(list, name)
+        end
+    end
+    local kinds = #list > 0 and (' (' .. table.concat(list, ', ') .. ')') or ''
+    local n = #objects
+    if lang == 'nb' then
+        return 'En interaktiv 3D-figur med ' .. n .. (n == 1 and ' objekt' or ' objekter') .. kinds .. '.'
+    end
+    return 'An interactive 3D figure with ' .. n .. (n == 1 and ' object' or ' objects') .. kinds .. '.'
+end
+
+-- The text fallback: `fallback`, else (a block with `spec`) a description of the spec, else the
+-- scene's description in `lang` (scenes.json i18n), else descriptionTemplate when one of its
+-- placeholders is given as an attribute, else the description.
 local function describe(scene, opt, lang)
     if opt.fallback then return opt.fallback end
+    if opt.spec and contains(scene.attrs, 'spec') then
+        quarto.log.warning('JSXGraph scene ' .. tostring(opt.scene) ..
+            ' with spec: add fallback="…" to describe the figure for readers without JavaScript, print and screen readers')
+        return describe_spec(opt, lang)
+    end
     local translated = lang and (scene.i18n or {})[lang]
     if lang ~= scene.lang and type(translated) == 'table' and translated.description then
         return translated.description
@@ -171,7 +210,8 @@ local function render(dir, opt, id, bridge, scenes)
     -- The loader adds share.initial (the payload of sx.<key> in the page hash) before mounting.
     local cfg = escape(quarto.json.encode({id=id, scene=name, attrs=attrs, module=scene.module,
         lang=lang, messages=messages, mode=how, share=share}))
-    local fallback = escape(describe(scene, opt, lang))
+    local text = describe(scene, opt, lang)
+    local fallback = escape(text)
     -- A block identifier (#id) becomes the element id, so the page can link to the figure.
     -- Assessed blocks keep their assessment id; cfg.id stays the bridge's id either way.
     local element_id = id
@@ -179,14 +219,24 @@ local function render(dir, opt, id, bridge, scenes)
         opt.block_identifier:match('^[%w_.:%-]+$') then
         element_id = opt.block_identifier
     end
+    -- The description also follows the figure in a hidden paragraph (A11Y-10): the view (inline,
+    -- set by the loader) or the frame is described by it, and print shows it for a figure that was
+    -- never mounted (CRIT-2, the loader's print style).
+    local desc_id = element_id .. '-desc'
+    local description = string.format('<p class="jsxgraph-description" id="%s" lang="%s" hidden>%s</p>',
+        desc_id, escape(lang), fallback)
     if how == 'inline' then
         return pandoc.RawBlock('html', string.format(
-            '<div class="jsxgraph-scene" id="%s" data-linked="%s" lang="%s"></div><noscript>%s</noscript>',
-            element_id, cfg, escape(lang), fallback))
+            '<div class="jsxgraph-scene" id="%s" data-linked="%s" lang="%s" data-description="%s"></div><noscript>%s</noscript>%s',
+            element_id, cfg, escape(lang), desc_id, fallback, description))
     end
+    -- The frame's title: what the figure is, in its language, then the scene name.
+    local summary = text:match('^(.-[%.%?!])%s') or text
+    if #summary > 120 then summary = summary:sub(1, 117):gsub('[\128-\191]+$', ''):gsub('[\192-\255]$', '') .. '…' end
+    local title = (lang == 'nb' and 'Interaktiv figur' or 'Interactive figure') .. ': ' .. summary .. ' · ' .. name
     return pandoc.RawBlock('html', string.format(
-        '<iframe id="%s" title="JSXGraph · %s" sandbox="allow-scripts" style="display:block;width:100%%;border:0" height="620" data-linked="%s" data-bridge="%s"></iframe><noscript>%s</noscript>',
-        element_id, name, cfg, quarto.base64.encode(bridge), fallback))
+        '<iframe id="%s" title="%s" aria-describedby="%s" sandbox="allow-scripts" style="display:block;width:100%%;border:0" height="620" data-linked="%s" data-bridge="%s"></iframe><noscript>%s</noscript>%s',
+        element_id, escape(title), desc_id, cfg, quarto.base64.encode(bridge), fallback, description))
 end
 
 return {render = render, module = module}

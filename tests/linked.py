@@ -690,6 +690,7 @@ def main(browser):
     lazy_frames(page)
     inline_page(page)
     scene3d(page)
+    review_g0_described(page)
     gallery(page)
     page.set_viewport_size({'width':1080,'height':850})
     before=len(requests)
@@ -728,6 +729,30 @@ def main(browser):
     assert not errors,errors
     assert all(urlparse(u).hostname=='127.0.0.1' for u in requests)
     print('PASS linked browser, host, checker and offline tests')
+
+
+def review_g0_described(page):
+    # A11Y-10, CRIT-2, CRIT-3: the description follows each figure (hidden), the inline view and the
+    # frame point to it, a spec block has its own fallback, and print shows the text of a figure that
+    # has not been mounted instead of an empty box. Call after scene3d(page).
+    page.goto(quarto+'scene3d.html')
+    page.wait_for_selector('.jsxgraph-scene[data-mounted] .sx-view')
+    r=page.evaluate("""()=>{
+        const host=document.querySelector('.jsxgraph-scene[data-mounted]'),view=host.querySelector('.sx-view'),
+            d=document.getElementById(view.getAttribute('aria-describedby')),
+            frame=document.querySelector('iframe[data-linked]'),
+            fd=frame&&document.getElementById(frame.getAttribute('aria-describedby'));
+        return {desc:d&&d.textContent,shown:d&&getComputedStyle(d).display,noscript:host.nextElementSibling.textContent,
+            title:frame&&frame.title,frameDesc:fd&&fd.textContent};}""")
+    assert r['desc'] and 'bowl z = x² + y²' in r['desc'] and r['shown']=='none', r
+    assert r['noscript']==r['desc'], r
+    assert r['title'].startswith('Interactive figure: ') and r['frameDesc'], r
+    page.evaluate("document.querySelectorAll('.jsxgraph-scene')[1].removeAttribute('data-mounted')")
+    page.emulate_media(media='print')
+    shown=page.evaluate("""()=>[...document.querySelectorAll('.jsxgraph-scene')].map(h=>[
+        getComputedStyle(h).display,getComputedStyle(document.getElementById(h.dataset.description)).display])""")
+    page.emulate_media(media='screen')
+    assert shown[0]==['block','none'] and shown[1]==['none','block'], shown
 
 
 if __name__=='__main__':

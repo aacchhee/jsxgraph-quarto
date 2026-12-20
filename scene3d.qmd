@@ -14,7 +14,7 @@ A `plot3d` scene draws the objects of its `spec` attribute: graphs and
 parametric surfaces, space curves, vectors, points and level curves. Drag to
 turn the view. Without `spec` it shows a default scene.
 
-```{.jsxgraph scene="plot3d" spec='{"objects":[{"id":"bowl","type":"graph","z":"x^2+y^2","x":[-1.5,1.5],"y":[-1.5,1.5]},{"id":"rings","type":"levels","of":"bowl","levels":5,"on":"both"},{"id":"helix","type":"curve","x":"cos(t)","y":"sin(t)","z":"1+t/6","t":[0,"2pi"]}],"controls":["resolution","zclip","opacity"]}'}
+```{.jsxgraph scene="plot3d" spec='{"objects":[{"id":"bowl","type":"graph","z":"x^2+y^2","x":[-1.5,1.5],"y":[-1.5,1.5]},{"id":"rings","type":"levels","of":"bowl","levels":5,"on":"both"},{"id":"helix","type":"curve","x":"cos(t)","y":"sin(t)","z":"1+t/6","t":[0,"2pi"]}],"controls":["resolution","zclip","opacity"]}' fallback="The bowl z = x² + y² with five level curves on the surface and on the floor, and a helix that rises from z = 1 around the bowl."}
 ```
 
 ## A parametric surface

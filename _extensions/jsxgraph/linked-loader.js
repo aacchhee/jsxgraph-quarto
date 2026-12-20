@@ -50,7 +50,13 @@
     const read = (el) => JSON.parse(el.dataset.linked);
     // Hold the place of a scene that is not mounted yet, so lazy mounting has something to observe.
     const placeholder = document.createElement('style');
-    placeholder.textContent = '.jsxgraph-scene{display:flow-root}.jsxgraph-scene:not([data-mounted]){min-height:620px}';
+    // Print (CRIT-2): a figure that never mounted (an inline host or a lazy frame not yet scrolled
+    // to) prints its description instead of an empty 620 px box.
+    placeholder.textContent =
+        '.jsxgraph-scene{display:flow-root}.jsxgraph-scene:not([data-mounted]){min-height:620px}' +
+        '@media print{.jsxgraph-scene:not([data-mounted]),iframe[data-linked]:not([data-loaded]){display:none!important}' +
+        '.jsxgraph-scene:not([data-mounted])+noscript+.jsxgraph-description,' +
+        'iframe[data-linked]:not([data-loaded])+noscript+.jsxgraph-description{display:block!important}}';
     document.head.append(placeholder);
 
     // Fetch each local file once per page. Opaque sandbox origins have separate
@@ -217,6 +223,11 @@
                 host.replaceChildren(node);
                 host.figure = lesson(node, cfg.scene, lessonAttrs(cfg));
                 host.dataset.mounted = '';
+                // The figure's text description (A11Y-10), emitted after the host by linked.lua.
+                const description = host.dataset.description && document.getElementById(host.dataset.description);
+                if (description)
+                    for (const view of host.querySelectorAll('.sx-view'))
+                        view.setAttribute('aria-describedby', description.id);
                 mounted.add(host);
                 if (cfg.share && window.SurfaceShare && typeof host.figure.shareState === 'function')
                     host.share = window.SurfaceShare.attach(host.figure, {
@@ -252,6 +263,7 @@
             }
             const height = event.data.height;
             if (Number.isFinite(height) && height > 0 && height < 10000) frame.height = Math.ceil(height) + 2;
+            frame.dataset.loaded = '';
             if (share) sendURL(frame, share.key);
         });
         // Start every transfer at load, so lazy scenes need no network later.

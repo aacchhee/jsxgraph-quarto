@@ -99,16 +99,25 @@ gets the module, language and messages of each scene from the filter.
 
 Non-HTML output uses the scene's short mathematical explanation from
 `scenes.json`. Set `fallback="…"` to supply an alternative, including a
-translated exercise prompt.
+translated exercise prompt. The same text follows each figure in a hidden
+paragraph: the figure's view (inline) or frame points to it with
+`aria-describedby`, so screen readers can read it while JavaScript runs. A
+frame's title names the figure in its language ("Interactive figure: …",
+"Interaktiv figur: …"). When the page is printed, a figure that has not been
+mounted yet (an inline figure or a lazy frame that was never scrolled into
+view) prints this text instead of an empty box.
 
 ### 3D plots
 
 The `plot3d` scene draws the objects of its `spec` attribute. `spec` is a JSON
 object of at most 8 KB. Write it in single quotes so that the JSON can use
-double quotes. Without `spec` the scene shows a default plot.
+double quotes. Without `spec` the scene shows a default plot. Give every block
+with `spec` a `fallback="…"` that describes your figure: the description of
+`plot3d` in `scenes.json` belongs to the default plot. Without it the filter
+warns and uses a generated text that only counts and names the object types.
 
 ````markdown
-```{.jsxgraph scene="plot3d" spec='{"objects":[{"id":"bowl","type":"graph","z":"x^2+y^2","x":[-1.5,1.5],"y":[-1.5,1.5]},{"id":"rings","type":"levels","of":"bowl","levels":5,"on":"both"}]}'}
+```{.jsxgraph scene="plot3d" spec='{"objects":[{"id":"bowl","type":"graph","z":"x^2+y^2","x":[-1.5,1.5],"y":[-1.5,1.5]},{"id":"rings","type":"levels","of":"bowl","levels":5,"on":"both"}]}' fallback="The bowl z = x² + y² with five level curves on the surface and on the floor."}
 ```
 ````
 
@@ -136,8 +145,10 @@ scenes also have `i18n.nb.description`. A block's `lang="nb"`, or `lang: nb` in
 the document, selects the Norwegian description as the fallback, the Norwegian
 load and display messages, and the Norwegian UI strings (`labels.nb` in
 `scenes.json`: controls, Play, Copy link, the curvature readout, the critical
-point and Lagrange readouts). A scene whose own language is Norwegian
-(`horizontal`) stays Norwegian.
+point and Lagrange readouts, and the explorer's buttons, headings, notes,
+examples and messages). Formula error messages from the parser stay in
+English. A scene whose own language is Norwegian (`horizontal`) stays
+Norwegian.
 
 ### Shareable links
 
