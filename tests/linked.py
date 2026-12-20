@@ -7,6 +7,7 @@ import os
 import statistics
 import json
 import base64
+import re
 
 from playwright.sync_api import sync_playwright
 
@@ -691,11 +692,12 @@ def main(browser):
     inline_page(page)
     scene3d(page)
     review_g0_described(page)
+    review2_embed(page)
     gallery(page)
     page.set_viewport_size({'width':1080,'height':850})
     before=len(requests)
     page.goto(quarto+'clock.html')
-    clock=get_frame(page,'iframe')
+    clock=get_frame(page,'iframe[title$=clock]')
     assert not any(url.endswith('/jsxgraph-surface.js') for url in requests[before:])
     assert sum(url.endswith('/jsxgraph-time.js') for url in requests[before:])==1, requests[before:]
     assert '2.00, 1.00' in clock.inner_text('.sx-controls')
@@ -753,6 +755,76 @@ def review_g0_described(page):
         getComputedStyle(h).display,getComputedStyle(document.getElementById(h.dataset.description)).display])""")
     page.emulate_media(media='screen')
     assert shown[0]==['block','none'] and shown[1]==['none','block'], shown
+
+
+# A frame's description, from inside the frame (sandboxed, so not through contentDocument): the
+# text each view's aria-describedby names, the board names, titles, readout and lang; and from the
+# page, the frame's own description and title.
+FRAME_A11Y = """()=>{const views=[...document.querySelectorAll('.sx-view,.sx-board')];
+    return {by:views.map(v=>document.getElementById(v.getAttribute('aria-describedby'))?.textContent??null),
+        names:[...document.querySelectorAll('.sx-board')].map(b=>b.getAttribute('aria-label')),
+        titles:[...document.querySelectorAll('h3')].map(h=>h.textContent),
+        readout:document.querySelector('.sx-controls > output')?.value,lang:document.documentElement.lang};}"""
+PAGE_A11Y = "el=>({page:document.getElementById(el.getAttribute('aria-describedby')).textContent,title:el.title})"
+
+
+def frame_a11y(frame):
+    return {**frame.element_handle().content_frame().evaluate(FRAME_A11Y), **frame.evaluate(PAGE_A11Y)}
+
+
+# The reply to a request addressed by the frame's element id.
+ASK = """el=>new Promise(done=>{const id=el.id,cfg=JSON.parse(el.dataset.linked).id;
+    addEventListener('message',e=>{if(e.source===el.contentWindow&&e.data?.type==='response')
+        done({id,cfg,reply:e.data.assessmentId});});
+    el.contentWindow.postMessage({assessmentId:id,protocol:'jsxgraph-quarto-assessment',version:1,
+        type:'request',requestId:'review2'},'*');
+    setTimeout(()=>done({id,cfg,reply:'NO REPLY'}),3000);})"""
+
+
+def review2_embed(page):
+    # SEC-3: a block identifier (#torus-frame) names the frame and its bridge alike, so a host that
+    # addresses the frame by its id gets an answer.
+    page.goto(quarto+'scene3d.html')
+    frame = page.locator('#torus-frame')
+    frame.scroll_into_view_if_needed()
+    f = frame.element_handle().content_frame()
+    f.wait_for_function("typeof figure !== 'undefined' && !!document.querySelector('.sx-view')")
+    r = frame.evaluate(ASK)
+    assert r == {'id': 'torus-frame', 'cfg': 'torus-frame', 'reply': 'torus-frame'}, r
+    # A11Y-10: the view in a frame is described by a copy of the description in the frame.
+    a = frame_a11y(frame)
+    assert a['by'] == [a['page']] and 'torus' in a['page'], a
+    # Destroying a figure keeps the page's description (freeing a board removes the element that
+    # its container's aria-describedby names).
+    host = page.locator('.jsxgraph-scene').first
+    host.evaluate('el=>el.scrollIntoView()')
+    page.wait_for_selector('.jsxgraph-scene[data-mounted] .sx-view[aria-describedby]')
+    kept = host.evaluate('''el=>{const id=el.dataset.description,view=el.querySelector('.sx-view');
+        el.figure.destroy();return [!!document.getElementById(id),view.hasAttribute('aria-describedby')];}''')
+    assert kept == [True, False], kept
+    # CRIT-6 and A11Y-10 for the time scenes: boards named by their titles and described; lang="nb"
+    # translates the titles, the readout, the numbers, the frame title and the description.
+    page.goto(quarto+'clock.html')
+    frames = page.locator('iframe[data-linked]')
+    assert frames.count() == 2
+    for i in range(2):
+        frames.nth(i).scroll_into_view_if_needed()
+        frames.nth(i).element_handle().content_frame().wait_for_selector('.sx-board svg')
+    en, nb = [frame_a11y(frames.nth(i)) for i in range(2)]
+    assert en['names'] == en['titles'] == ['Signal · t', 'Shifted signal · t − a'], en
+    assert en['by'] == [en['page']] * 2 and en['page'].startswith('For a ≤ t < 4 the signals'), en
+    assert nb['names'] == nb['titles'] == ['Spenning · V(t)', 'Fasediagram · (V, I)'], nb
+    assert nb['by'] == [nb['page']] * 2 and nb['page'].startswith('Spenningskurven og fasediagrammet'), nb
+    assert nb['title'].startswith('Interaktiv figur: Spenningskurven') and nb['lang'] == 'nb', nb
+    assert re.fullmatch(r'\(V, I\) = \(\d,\d\d, \d,\d\d\)', nb['readout']), nb
+    # The inline clock: its boards point to the page's description.
+    page.goto(quarto+'inline.html')
+    clock = page.locator('div.jsxgraph-scene').nth(1)
+    clock.scroll_into_view_if_needed()
+    clock.locator('.sx-board svg').first.wait_for()
+    by = clock.evaluate('''el=>[...el.querySelectorAll('.sx-board')].map(b=>
+        b.getAttribute('aria-describedby')===el.dataset.description&&document.getElementById(el.dataset.description).textContent)''')
+    assert len(by) == 2 and all(text and text.startswith('For a ≤ t < 4') for text in by), by
 
 
 if __name__=='__main__':

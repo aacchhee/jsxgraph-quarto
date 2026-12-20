@@ -8,3 +8,9 @@ Compare the signals just before and at the cutoff.
 
 ```{.jsxgraph scene="clock" a="1" t="2"}
 ```
+
+The same kind of lesson in Norwegian: `lang="nb"` on the block translates the
+plot titles, the readout, the numbers and the text that describes the figure.
+
+```{.jsxgraph scene="circuit" t="1" lang="nb"}
+```

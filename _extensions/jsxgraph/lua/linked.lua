@@ -163,6 +163,33 @@ local function shareKey(opt)
     taken[key] = true
     return key
 end
+
+-- The id of a scene without assessment_id or iframe_id: its block identifier (#id), else nil (the
+-- generated id). jsxgraph.lua gives it to the element and to the assessment bridge alike, so a host
+-- that addresses a frame by its id reaches that frame (SEC-3). An identifier that another block's
+-- assessment_id or iframe_id (`reserved`) or an earlier scene already uses would give two elements
+-- one id: the filter warns and keeps the generated id.
+local named = {}
+local function identifier(opt, reserved)
+    local name = opt.block_identifier
+    if not name or opt.assessment_id or opt.iframe_id then return nil end
+    local problem
+    if not name:match('^[%w_.:%-]+$') then
+        problem = 'is not a simple id'
+    elseif (reserved or {})[name] then
+        problem = "is another block's assessment_id or iframe_id"
+    elseif named[name] then
+        problem = 'is used by an earlier scene'
+    end
+    if problem then
+        quarto.log.warning('JSXGraph scene ' .. tostring(opt.scene) .. ': the block identifier #' .. name ..
+            ' ' .. problem .. '. The figure keeps a generated id.')
+        return nil
+    end
+    named[name] = true
+    return name
+end
+
 local function sharing(opt, scene)
     if opt.assessment_id or opt.iframe_id or scene.module ~= 'surface' then return false end
     local value = opt.share
@@ -212,23 +239,18 @@ local function render(dir, opt, id, bridge, scenes)
         lang=lang, messages=messages, mode=how, share=share}))
     local text = describe(scene, opt, lang)
     local fallback = escape(text)
-    -- A block identifier (#id) becomes the element id, so the page can link to the figure.
-    -- Assessed blocks keep their assessment id; cfg.id stays the bridge's id either way.
-    local element_id = id
-    if not (opt.assessment_id or opt.iframe_id) and opt.block_identifier and
-        opt.block_identifier:match('^[%w_.:%-]+$') then
-        element_id = opt.block_identifier
-    end
+    -- The element id is cfg.id, the bridge's id: the assessment id, else the block identifier
+    -- (identifier(), so the page can link to the figure), else the generated id.
     -- The description also follows the figure in a hidden paragraph (A11Y-10): the view (inline,
     -- set by the loader) or the frame is described by it, and print shows it for a figure that was
     -- never mounted (CRIT-2, the loader's print style).
-    local desc_id = element_id .. '-desc'
+    local desc_id = id .. '-desc'
     local description = string.format('<p class="jsxgraph-description" id="%s" lang="%s" hidden>%s</p>',
         desc_id, escape(lang), fallback)
     if how == 'inline' then
         return pandoc.RawBlock('html', string.format(
             '<div class="jsxgraph-scene" id="%s" data-linked="%s" lang="%s" data-description="%s"></div><noscript>%s</noscript>%s',
-            element_id, cfg, escape(lang), desc_id, fallback, description))
+            id, cfg, escape(lang), desc_id, fallback, description))
     end
     -- The frame's title: what the figure is, in its language, then the scene name.
     local summary = text:match('^(.-[%.%?!])%s') or text
@@ -236,7 +258,7 @@ local function render(dir, opt, id, bridge, scenes)
     local title = (lang == 'nb' and 'Interaktiv figur' or 'Interactive figure') .. ': ' .. summary .. ' · ' .. name
     return pandoc.RawBlock('html', string.format(
         '<iframe id="%s" title="%s" aria-describedby="%s" sandbox="allow-scripts" style="display:block;width:100%%;border:0" height="620" data-linked="%s" data-bridge="%s"></iframe><noscript>%s</noscript>%s',
-        element_id, escape(title), desc_id, cfg, quarto.base64.encode(bridge), fallback, description))
+        id, escape(title), desc_id, cfg, quarto.base64.encode(bridge), fallback, description))
 end
 
-return {render = render, module = module}
+return {render = render, module = module, identifier = identifier}

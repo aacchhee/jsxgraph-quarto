@@ -48,6 +48,12 @@ local dependencies. Copy the built _extensions/jsxgraph directory to another
 Quarto project to use the filter. Keep the generated resource directory.
 The plain version runs from extensions/surface/index.html in the JSXGraph tree.
 
+Readers need Safari 15.4, Chrome or Edge 98, Firefox 94 or newer: the plugin
+bundles are not transpiled. In an older browser a surface figure shows "Cannot
+display this figure. This browser is too old for this interactive figure. …"
+with the minimum versions. A browser that cannot even parse the bundles shows
+the loader's "Cannot display this figure." message.
+
 ## Teaching examples
 
 Set `filters: [jsxgraph]` and use an empty fenced CodeBlock. This is the node
@@ -100,12 +106,14 @@ gets the module, language and messages of each scene from the filter.
 Non-HTML output uses the scene's short mathematical explanation from
 `scenes.json`. Set `fallback="…"` to supply an alternative, including a
 translated exercise prompt. The same text follows each figure in a hidden
-paragraph: the figure's view (inline) or frame points to it with
-`aria-describedby`, so screen readers can read it while JavaScript runs. A
-frame's title names the figure in its language ("Interactive figure: …",
-"Interaktiv figur: …"). When the page is printed, a figure that has not been
-mounted yet (an inline figure or a lazy frame that was never scrolled into
-view) prints this text instead of an empty box.
+paragraph: the figure's views (the 3D view, or both time plots) and its frame
+point to it with `aria-describedby`, so screen readers can read it while
+JavaScript runs. A frame gets its own copy of the text for the views inside
+it. Destroying a figure leaves the paragraph in place. The time plots are also
+named by their titles. A frame's title names the figure in its language
+("Interactive figure: …", "Interaktiv figur: …"). When the page is printed, a
+figure that has not been mounted yet (an inline figure or a lazy frame that was
+never scrolled into view) prints this text instead of an empty box.
 
 ### 3D plots
 
@@ -130,6 +138,11 @@ parser as the explorer, with x and y, u and v, t, r, theta, phi or rho, and the
 declared parameters. The plugin README in `extensions/surface/` documents every
 key. [scene3d.qmd](../scene3d.qmd) shows the 3D scenes and a shared frame.
 
+A spec has limits. Ids start with a letter and are not `constructor` or
+`prototype`. There are at most 32 objects, and a work budget allows about 15
+curved surfaces plus 64 level curves, or 8 intersections at resolution 250.
+A spec over the budget shows an error at `objects` in the figure.
+
 ### The 3D gallery
 
 [gallery.qmd](../gallery.qmd) mounts one window per ready-made scene, inline
@@ -141,14 +154,15 @@ fallback (`<noscript>`, non-HTML output, or the error state).
 ### Languages
 
 `scenes.json` gives each scene a `lang` and an English `description`; new
-scenes also have `i18n.nb.description`. A block's `lang="nb"`, or `lang: nb` in
-the document, selects the Norwegian description as the fallback, the Norwegian
-load and display messages, and the Norwegian UI strings (`labels.nb` in
-`scenes.json`: controls, Play, Copy link, the curvature readout, the critical
-point and Lagrange readouts, and the explorer's buttons, headings, notes,
-examples and messages). Formula error messages from the parser stay in
-English. A scene whose own language is Norwegian (`horizontal`) stays
-Norwegian.
+scenes and the time scenes also have `i18n.nb.description`. A block's
+`lang="nb"`, or `lang: nb` in the document, selects the Norwegian description
+as the fallback, the Norwegian load and display messages, and the Norwegian UI
+strings (`labels.nb` in `scenes.json`: controls, Play, Copy link, the curvature
+readout, the critical point and Lagrange readouts, the explorer's buttons,
+headings, notes, examples and messages, and the titles and readout of the time
+scenes, whose numbers then use a decimal comma). Formula error messages from
+the parser stay in English. A scene whose own language is Norwegian
+(`horizontal`) stays Norwegian.
 
 ### Shareable links
 
@@ -159,9 +173,15 @@ for explorers the point, angle, overlays and formula. A **Copy link** button
 copies the address. The entry is `#sx.<key>=<payload>`; other parts of the hash
 are kept, and the address is changed with `history.replaceState`, so the back
 button is not affected. The key is the block identifier (`#planes-demo`), else
-the scene name with `-2`, `-3`, … for repeats in document order. A block
-identifier also becomes the element id. Pages that rely on scrolling to an
-anchor should not turn sharing on.
+the scene name with `-2`, `-3`, … for repeats in document order. Pages that
+rely on scrolling to an anchor should not turn sharing on.
+
+A block identifier also becomes the element id, so a page can link to the
+figure. For a frame it is also the id that the assessment bridge answers to,
+so the frame's `id` and its bridge id stay the same. An identifier that another
+block uses as `assessment_id` or `iframe_id`, or that an earlier scene already
+uses, would give two elements one id: the filter warns and the figure keeps a
+generated id. Blocks with `assessment_id` or `iframe_id` use that id.
 
 Sharing is always off for blocks with `assessment_id` or `iframe_id`: a link
 must not carry an answer. Time scenes are not shared.
@@ -183,13 +203,14 @@ Each scene is one of three kinds:
 | Mode | When | What the page gets |
 | --- | --- | --- |
 | eager frame | the block has `assessment_id` or `iframe_id`, or `frame="eager"` | a sandboxed iframe, filled at once |
-| lazy frame | default for a block without an id | a sandboxed iframe, filled when it comes within 300 px of the viewport |
+| lazy frame | default for a block without `assessment_id` or `iframe_id` | a sandboxed iframe, filled when it comes within 300 px of the viewport |
 | inline | `frame="inline"` on the block, or `jsxgraph: {scene-frame: inline}` in the front matter | a `div.jsxgraph-scene` in the page, mounted when it comes into view |
 
-A scene with an explicit id is always an eager frame, because assessment
-hosts such as CTM address it as an `<iframe id>`. The filter warns if such a
-block asks for another mode. Frames keep the iframe markup, the `title`
-"JSXGraph · scene" and the assessment bridge.
+A scene with `assessment_id` or `iframe_id` is always an eager frame, because
+assessment hosts such as CTM address it as an `<iframe id>`. The filter warns if
+such a block asks for another mode. A block identifier alone does not make a
+frame eager. Frames keep the iframe markup and the assessment bridge, and the
+iframe `id` is always the id that its bridge answers to.
 
 The loader fetches each file once per page, when the page loads, so lazy
 scenes need no network later. Frames get the stylesheets, `jsxgraphcore.js`
@@ -199,11 +220,12 @@ JSXGraph and keeps its own state, camera and boards.
 
 Inline scenes share one runtime per page. The loader adds the stylesheets as
 `<style>` and the scripts as `blob:` URLs once, in order, and then mounts each
-scene into its `div`. The `div` keeps the generated id and the scene's `lang`.
-Its `figure` property is the lesson handle. Inline scenes have no assessment
-bridge, and leaving the page destroys them. The lesson styles are scoped to
-`.sx`, so they do not touch the rest of the page. [inline.qmd](../inline.qmd)
-mixes two inline scenes with an assessed frame.
+scene into its `div`. The `div` takes the block identifier as its id (else a
+generated id) and the scene's `lang`. Its `figure` property is the lesson
+handle. Inline scenes have no assessment bridge, and leaving the page destroys
+them. The lesson styles are scoped to `.sx`, so they do not touch the rest of
+the page. [inline.qmd](../inline.qmd) mixes two inline scenes with an assessed
+frame.
 
 A hidden figure (for example in an inactive tab) waits for a positive layout
 width. The parent accepts size messages only from its own frames. Page

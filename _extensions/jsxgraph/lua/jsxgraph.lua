@@ -276,8 +276,8 @@ local function linkedScenes()
     return linked_scenes
 end
 
--- Render JSXGraph
-local function renderJsxgraph(globalOptions, scenes)
+-- Render JSXGraph. frame_ids: every block's assessment_id and iframe_id (see Pandoc below).
+local function renderJsxgraph(globalOptions, scenes, frame_ids)
 
     function CodeBlock(content)
         if not content.classes:includes("jsxgraph") then return end
@@ -709,7 +709,9 @@ board%s.reload = function() { window.location.reload(); };
             if not options.src_jxg:match("^http") then options.src_jxg = JSXGRAPH_BASE64 end
             if options.src_css ~= '' and not options.src_css:match("^http") then options.src_css = CSS_BASE64 end
 
-            local assessment_id = options.assessment_id or options.iframe_id or id
+            -- A scene's block identifier (#id) names its element and its bridge alike (linked.lua).
+            local assessment_id = options.assessment_id or options.iframe_id or
+                (linked and linked.identifier(options, frame_ids)) or id
             if not GRAPH_EDITOR_JS then
                 GRAPH_EDITOR_JS = ioRead(joinPath(extension_dir, "graph-editor.js"))
             end
@@ -966,9 +968,13 @@ function Pandoc(doc)
         for k,v in pairs(globalOptions) do options[k] = pandoc.utils.stringify(v) end
     end
 
-    local scenes = {}
+    local scenes, frame_ids = {}, {}
     -- Count the boards that will be exported statically, for the progress output
     doc:walk({CodeBlock = function(block)
+        -- The explicit frame ids, which a scene's block identifier must not take (linked.lua).
+        local explicit = block.classes:includes("jsxgraph") and
+            (block.attributes.assessment_id or block.attributes.iframe_id)
+        if explicit then frame_ids[explicit] = true end
         if block.classes:includes("jsxgraph") and block.attributes.scene then
             scenes[linkedScenes().module(block.attributes.scene)] = true
         elseif block.classes:includes("jsxgraph") and
@@ -977,5 +983,5 @@ function Pandoc(doc)
         end
     end})
 
-    return doc:walk(renderJsxgraph(options, scenes))
+    return doc:walk(renderJsxgraph(options, scenes, frame_ids))
 end

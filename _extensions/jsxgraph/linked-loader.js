@@ -43,8 +43,24 @@
         else delete cfg.share;
         return cfg;
     }
-    // Lesson attributes plus the scene language (labels, locale; surface scenes only).
-    const lessonAttrs = (cfg) => (cfg.module === 'time' ? cfg.attrs : { ...cfg.attrs, lang: cfg.lang });
+    // Lesson attributes plus the scene language (labels, locale, number format).
+    const lessonAttrs = (cfg) => ({ ...cfg.attrs, lang: cfg.lang });
+    // The figure's text description (A11Y-10, the hidden paragraph linked.lua emits after the
+    // figure): the lesson's views (.sx-view: explorer and 3D scene; .sx-board: the time plots)
+    // point to it. Freeing a JSXGraph board removes the element that its container's
+    // aria-describedby names, so the figure's destroy drops the reference first. Frames run this
+    // function's source too, so it uses nothing outside itself.
+    function describe(root, figure, id) {
+        const views = [...root.querySelectorAll('.sx-view, .sx-board')];
+        for (const view of views) view.setAttribute('aria-describedby', id);
+        const destroy = figure?.destroy;
+        if (typeof destroy !== 'function') return;
+        figure.destroy = function (...args) {
+            for (const view of views)
+                if (view.getAttribute('aria-describedby') === id) view.removeAttribute('aria-describedby');
+            return destroy.apply(this, args);
+        };
+    }
     // One bundle per module, built by `make surface` in ../jsxgraph.
     const bundle = (cfg) => (cfg.module === 'time' ? 'jsxgraph-time.js' : 'jsxgraph-surface.js');
     const read = (el) => JSON.parse(el.dataset.linked);
@@ -119,12 +135,16 @@
         const url = (name) => sources[files.indexOf(name)];
         const lang = String(cfg.lang ?? 'en').replace(/[^\w-]/g, '');
         cfg.lessonAttrs = lessonAttrs(cfg);
+        // A description in the page cannot describe a view in the frame's document: the frame
+        // gets its own copy.
+        cfg.description = document.getElementById(el.getAttribute('aria-describedby'))?.textContent ?? '';
         el.srcdoc = `<!doctype html><html lang="${lang}">
                 <meta charset="utf-8">
                 <link rel="stylesheet" href="${url('jsxgraph.css')}">
                 <link rel="stylesheet" href="${url('explorer.css')}">
                 <style>body{margin:4px;display:flow-root}</style>
                 <div id="lesson"></div>
+                <p id="jsxgraph-description" hidden></p>
                 ${js.map((file) => '<script src="' + url(file) + '"></script>').join('')}
                 <script src="data:text/javascript;base64,${el.dataset.bridge}"></script>
                 <script>
@@ -148,6 +168,9 @@
                 observer.observe(document.body);
                 function start(){
                 figure=(cfg.module==='time'?mountTimeLesson:mountSurfaceLesson)(lesson,cfg.scene,cfg.lessonAttrs);
+                const description=document.getElementById('jsxgraph-description');
+                description.textContent=cfg.description;
+                if(cfg.description)(${describe})(lesson,figure,description.id);
                 let revision=0;
                 if(figure.answer){
                     JXG.QuartoAssessment.register({response:figure.answer});
@@ -223,11 +246,8 @@
                 host.replaceChildren(node);
                 host.figure = lesson(node, cfg.scene, lessonAttrs(cfg));
                 host.dataset.mounted = '';
-                // The figure's text description (A11Y-10), emitted after the host by linked.lua.
                 const description = host.dataset.description && document.getElementById(host.dataset.description);
-                if (description)
-                    for (const view of host.querySelectorAll('.sx-view'))
-                        view.setAttribute('aria-describedby', description.id);
+                if (description) describe(host, host.figure, description.id);
                 mounted.add(host);
                 if (cfg.share && window.SurfaceShare && typeof host.figure.shareState === 'function')
                     host.share = window.SurfaceShare.attach(host.figure, {
