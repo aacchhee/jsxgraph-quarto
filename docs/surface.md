@@ -2,26 +2,47 @@
 
 Use two sibling checkouts named jsxgraph and jsxgraph-quarto. The scene filter
 takes its runtime from the standard source build at the full revision in
-[surface-runtime.json](../surface-runtime.json). The existing extension's
-release files and its ordinary code blocks are unchanged. No generated JS
-bundle is committed. From this checkout with Node 24, GNU Make, Python 3,
-Quarto 1.8.27 and a clean sibling JSXGraph tree:
+[surface-runtime.json](../surface-runtime.json). That file pins the commit and
+the sha256 of the four runtime files: `jsxgraphcore.js`, `jsxgraph.css` and the
+two plugin bundles `jsxgraph-surface.js` and `jsxgraph-time.js`. The existing
+extension's release files and its ordinary code blocks are unchanged. No
+generated JS bundle is committed. From this checkout with Node 24, GNU Make,
+Python 3, Quarto 1.8.27 and a clean sibling JSXGraph tree:
 
 ```sh
 git clone https://github.com/aacchhee/jsxgraph.git ../jsxgraph
 git -C ../jsxgraph checkout --detach "$(node -p "require('./surface-runtime.json').commit")"
-(cd ../jsxgraph && npm ci && make core)
+(cd ../jsxgraph && npm ci && make core surface)
 python3 scripts/sync-surface.py
 python3 scripts/sync-surface.py --check
 quarto render surface.qmd
 quarto render horizontal.qmd
 quarto render clock.qmd
+quarto render inline.qmd
+quarto render scene3d.qmd
 quarto render surface.qmd --to docx
 python3 -m http.server 4321 --bind 127.0.0.1
 ```
 
-Skip the clone if the checkout exists. Open /surface.html, /horizontal.html
-or /clock.html. Serve the files over HTTP because the Quarto loader fetches
+Skip the clone if the checkout exists. `make surface` builds the plugin bundles
+from the ES modules in `extensions/surface/`. The strict sync checks the commit,
+a clean tree and every hash. While you work on the plugin itself, run
+`python3 scripts/sync-surface.py --dev` instead. It copies the current files
+without those checks. Never release a `--dev` copy.
+
+The sync copies these files to `_extensions/jsxgraph/resources/linked/`
+(gitignored):
+
+| File | From | Role |
+| --- | --- | --- |
+| jsxgraphcore.js, jsxgraph.css | `distrib/` | JSXGraph |
+| jsxgraph-surface.js | `distrib/` | surface lessons and 3D plots |
+| jsxgraph-time.js | `distrib/` | 2D time lessons only |
+| explorer.css | `extensions/surface/` | lesson styles, scoped to `.sx` |
+| scenes.json | `extensions/surface/` | scene names, attributes, languages, messages and descriptions |
+
+Open /surface.html, /horizontal.html, /clock.html, /inline.html or
+/scene3d.html. Serve the files over HTTP because the Quarto loader fetches
 local dependencies. Copy the built _extensions/jsxgraph directory to another
 Quarto project to use the filter. Keep the generated resource directory.
 The plain version runs from extensions/surface/index.html in the JSXGraph tree.
@@ -48,20 +69,83 @@ type the assessment filters inspect. There is no raw HTML or JavaScript in QMD.
 | scene="clock" a="1" t="2" | Two time plots with open and closed endpoints |
 | scene="circuit" t="0" | Voltage and phase from one time slider |
 | scene="horizontal" assessment_id="horizontal" | Unanswered point picker without derivative controls |
+| scene="plot3d" spec='{…}' | A 3D plot of the objects in `spec` (see below) |
+| scene="parametric" | A translucent torus with a helix and normal vectors |
 
 Angles are in degrees. The Slope and Saddle sliders wrap negative angles,
 so `angle="-45"` selects 315°. Initial parameters snap to the same steps as
 the slider. For an editable explorer, supply both x and y or omit both.
 Use `overlays="gradient,direction"` and `angle="-45"` to show both arrows.
 
-The scene definitions are in the plugin's presets.js and time.js. For more
-options see its README. Quarto collects resources once per page. Only the
-2D assets are requested by the time activities. Sandboxed srcdoc frames
-instantiate their own state, including camera and board. The parent caches
-the local bytes and accepts size messages only from its own frames. A hidden
-figure waits for a positive layout width. Page teardown releases resources.
-Non-HTML output uses a short mathematical explanation. Set `fallback="…"` to
-supply an alternative, including a translated exercise prompt.
+The scene definitions live in the plugin, not in this extension:
+`scenes.json` lists each scene with its module (`surface` or `time`), the
+attributes it accepts, its language and its text, and `presets.js` and
+`time.js` hold the behaviour. The filter reads `scenes.json` when it renders.
+An unknown scene stops the render with the list of valid names. An attribute
+the scene does not take (from x, y, a, t, c, angle, expression, overlays and
+spec) gives a warning and is dropped. The loader knows no scene names. It
+gets the module, language and messages of each scene from the filter.
+
+Non-HTML output uses the scene's short mathematical explanation from
+`scenes.json`. Set `fallback="…"` to supply an alternative, including a
+translated exercise prompt.
+
+### 3D plots
+
+The `plot3d` scene draws the objects of its `spec` attribute. `spec` is a JSON
+object of at most 8 KB. Write it in single quotes so that the JSON can use
+double quotes. Without `spec` the scene shows a default plot.
+
+````markdown
+```{.jsxgraph scene="plot3d" spec='{"objects":[{"id":"bowl","type":"graph","z":"x^2+y^2","x":[-1.5,1.5],"y":[-1.5,1.5]},{"id":"rings","type":"levels","of":"bowl","levels":5,"on":"both"}]}'}
+```
+````
+
+Object types are `graph`, `parametric`, `curve`, `vector`, `point` and
+`levels`. Optional keys are `box`, `boxAspect`, `camera`, `resolution`,
+`zClip` and `controls`. Expressions use the same restricted parser as the
+explorer, with x and y, u and v, or t. The plugin README in
+`extensions/surface/` documents every key. [scene3d.qmd](../scene3d.qmd)
+shows both 3D scenes.
+
+Status: the plugin's SurfaceScene renderer is still being written. Until it
+lands, `plot3d` and `parametric` render but show "Cannot display this figure"
+in the browser.
+
+## Frames, lazy frames and inline scenes
+
+Each scene is one of three kinds:
+
+| Mode | When | What the page gets |
+| --- | --- | --- |
+| eager frame | the block has `assessment_id` or `iframe_id`, or `frame="eager"` | a sandboxed iframe, filled at once |
+| lazy frame | default for a block without an id | a sandboxed iframe, filled when it comes within 300 px of the viewport |
+| inline | `frame="inline"` on the block, or `jsxgraph: {scene-frame: inline}` in the front matter | a `div.jsxgraph-scene` in the page, mounted when it comes into view |
+
+A scene with an explicit id is always an eager frame, because assessment
+hosts such as CTM address it as an `<iframe id>`. The filter warns if such a
+block asks for another mode. Frames keep the iframe markup, the `title`
+"JSXGraph · scene" and the assessment bridge.
+
+The loader fetches each file once per page, when the page loads, so lazy
+scenes need no network later. Frames get the stylesheets, `jsxgraphcore.js`
+and one bundle as `data:` URLs (time scenes get `jsxgraph-time.js`, every
+other scene `jsxgraph-surface.js`). Every frame still parses its own copy of
+JSXGraph and keeps its own state, camera and boards.
+
+Inline scenes share one runtime per page. The loader adds the stylesheets as
+`<style>` and the scripts as `blob:` URLs once, in order, and then mounts each
+scene into its `div`. The `div` keeps the generated id and the scene's `lang`.
+Its `figure` property is the lesson handle. Inline scenes have no assessment
+bridge, and leaving the page destroys them. The lesson styles are scoped to
+`.sx`, so they do not touch the rest of the page. [inline.qmd](../inline.qmd)
+mixes two inline scenes with an assessed frame.
+
+A hidden figure (for example in an inactive tab) waits for a positive layout
+width. The parent accepts size messages only from its own frames. Page
+teardown releases resources. If a local file cannot be loaded, the scene shows
+the `loadError` message of its language from `scenes.json`, for example
+"Figuren kunne ikke lastes inn. Last siden på nytt." on a Norwegian scene.
 
 ## Answer collection and the CTM boundary
 
@@ -92,32 +176,46 @@ demonstration of the bridge.
 
 ## Checks
 
+Render the five HTML pages first. In ../jsxgraph, the plugin has its own unit
+and browser tests (see its `extensions/surface/README.md`).
+
 ```sh
-node --test tests/board-layout.test.mjs tests/graph-editor.test.mjs ../jsxgraph/extensions/surface/math.test.cjs
-python3 tests/linked.py
+(cd ../jsxgraph && node --test 'extensions/surface/test/*.test.js')
+CHROMIUM=/opt/pw-browsers/chromium python3 tests/linked.py
+JXG_TEST_PLAYWRIGHT=/path/to/playwright/index.mjs node --test
+git checkout screenshots
 ```
 
-The second command uses Python Playwright and system Chromium (override
-CHROMIUM to change executable). Render the three HTML pages first. It starts
-a loopback HTTP server, measures two loads, switches offline after load,
-and checks real UI interactions, 320 px touch emulation, disposal, hidden tabs,
-the parent and the example checker. See [desktop](../screenshots/desktop.png)
-and [phone](../screenshots/phone.png).
+`tests/linked.py` uses Python Playwright and Chromium. Set CHROMIUM to the
+executable; the default is /opt/pw-browsers/chromium if it exists, else
+/usr/bin/chromium. It starts a loopback HTTP server, measures two loads,
+switches offline after load, and checks real UI interactions, 320 px touch
+emulation, disposal, hidden tabs, the parent and the example checker. It also
+checks that frames with an id load at once and others only near the viewport,
+that inline.qmd transfers JSXGraph once and still grades its framed scene,
+the Norwegian load error, and the 3D plots on scene3d.qmd. The run overwrites
+the [desktop](../screenshots/desktop.png) and [phone](../screenshots/phone.png)
+screenshots; restore them with `git checkout screenshots` unless you mean to
+update them.
 
-One Chromium 154 headless run, Linux, 1280 × 940 CSS pixels, no throttling,
+One Chromium headless run, Linux, 1280 × 940 CSS pixels, no throttling,
 uncompressed HTTP and max-age 3600. Browser transferSize includes estimated
 headers. First usable here means live answer API, map SVG and two animation
 frames. Cold and warm are first and second visits in the same context.
 
 | Page | Cold bytes | Warm bytes | Cold ms | Warm ms |
 | --- | ---: | ---: | ---: | ---: |
-| Plain | 1,079,785 | 0 | 682 | 327 |
-| Three-figure Quarto lesson | 1,855,287 | 0 | 751 | 541 |
+| Plain | 1,064,548 | 0 | 340 | 262 |
+| Three-figure Quarto lesson | 1,839,672 | 0 | 469 | 394 |
+| Inline page (two inline scenes, one frame) | 1,828,717 | 0 | | |
 
-The plain plugin adds 73,756 raw JS/CSS bytes beyond JSXGraph and the HTML
-wrapper. The shared JSXGraph JS and CSS total 1,001,781 bytes. Thirty
-synthetic drag samples after five warmups, one move per animation frame,
-gave median / p95 intervals of 16.7 / 16.9 ms on the map and 19.1 / 24.2 ms
-while rotating. This is local timing, not a device guarantee. Real phones,
-alternate browser engines and a network outage before initial loading were
-not tested. The plain README covers numerical and projection limits.
+The plain plugin adds 59,829 raw JS/CSS bytes beyond JSXGraph and the HTML
+wrapper (jsxgraph-surface.js and explorer.css). The shared JSXGraph JS and CSS
+total 1,001,781 bytes. A surface frame now gets two scripts as data URLs
+(core and one bundle) instead of seven (core, boards, math, surface, map,
+explorer and presets). Thirty synthetic drag samples after five
+warmups, one move per animation frame, gave median / p95 intervals of
+16.6 / 23.3 ms on the map and 16.7 / 16.8 ms while rotating. This is local
+timing, not a device guarantee. Real phones, alternate browser engines and a
+network outage before initial loading were not tested. The plain README
+covers numerical and projection limits.

@@ -269,6 +269,13 @@ function cssLinks(list) {
     return tags, table.concat(js)
 end
 
+-- Scene blocks (attribute scene="…"), see linked.lua and docs/surface.md
+local linked_scenes
+local function linkedScenes()
+    if not linked_scenes then linked_scenes = dofile(joinPath(lua_dir, "linked.lua")) end
+    return linked_scenes
+end
+
 -- Render JSXGraph
 local function renderJsxgraph(globalOptions, scenes)
 
@@ -294,9 +301,9 @@ local function renderJsxgraph(globalOptions, scenes)
 
         local linked
         if options.scene then
-            linked = dofile(joinPath(lua_dir, "linked.lua"))
+            linked = linkedScenes()
             if not quarto.doc.is_format("html") or options.out == "svg" then
-                return linked(extension_dir, options)
+                return linked.render(extension_dir, options)
             end
         end
 
@@ -879,7 +886,7 @@ board%s.reload = function() { window.location.reload(); };
 ]], assessment_id, id)
 
             if linked then
-                return linked(extension_dir, options, assessment_id, assessment_bridge, scenes)
+                return linked.render(extension_dir, options, assessment_id, assessment_bridge, scenes)
             end
 
             -- Optional synchronous pre-loader, run before the MathJax script
@@ -961,9 +968,7 @@ function Pandoc(doc)
     -- Count the boards that will be exported statically, for the progress output
     doc:walk({CodeBlock = function(block)
         if block.classes:includes("jsxgraph") and block.attributes.scene then
-            local scene = block.attributes.scene
-            if scene == "clock" or scene == "circuit" then scenes.time = true
-            else scenes.surface = true end
+            scenes[linkedScenes().module(block.attributes.scene)] = true
         elseif block.classes:includes("jsxgraph") and
            (not quarto.doc.is_format("html") or (block.attributes.out or options.out) == 'svg') then
             static_total = static_total + 1

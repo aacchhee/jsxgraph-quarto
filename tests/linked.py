@@ -31,7 +31,10 @@ Thread(target=server.serve_forever, daemon=True).start()
 origin = 'http://127.0.0.1:%d/' % server.server_port
 plain = origin+'jsxgraph/extensions/surface/'
 quarto = origin+'jsxgraph-quarto/'
-FIELD = '.sx-map [data-sx=field], .sx-map > canvas'
+FIELD = '.sx-map [data-sx=field]'
+# The explorer handle of a lesson page (#lesson) or of index.html (figure).
+HANDLE = "(document.querySelector('#lesson')?.explorer ?? globalThis.figure)"
+INSPECT = HANDLE+".inspect()"
 
 
 def get_frame(page, selector):
@@ -180,6 +183,7 @@ def test_checker():
 
 def assessment(page):
     page.goto(quarto+'horizontal.html')
+    eager_frames(page,['horizontal','second'])
     a=get_frame(page,'#horizontal')
     assert answer(a) is None
     camera(page,a)
@@ -196,12 +200,18 @@ def assessment(page):
     page.wait_for_timeout(780)
     assert 'Velg' in out.inner_text(),out.inner_text()
     coords(a,1,0)
+    # Coordinate edits resize the frame. Let the layout settle so the click
+    # cannot land in the next frame.
+    btn.scroll_into_view_if_needed()
+    page.wait_for_timeout(350)
     btn.click()
     page.wait_for_function("document.querySelector('output').textContent === 'Riktig.'")
     a.fill('[name=x]', '0.5')
     assert answer(a) is None and a.input_value('[name=y]') == '0'
     assert 'Velg punkt' in a.inner_text('.sx-live')
     page.wait_for_function("document.querySelector('output').textContent === ''")
+    btn.scroll_into_view_if_needed()
+    page.wait_for_timeout(350)
     btn.click()
     page.wait_for_function("document.querySelector('output').textContent.includes('Velg')")
     a.fill('[name=x]', '2')
@@ -238,58 +248,37 @@ def assessment(page):
 
 
 def arrow_side(page):
-    # Locate the filled arrowhead on the actual overlay. The section and
-    # tangent are thin strokes. Only the arrow has a solid red interior.
-    return page.locator('.sx-view canvas').last.evaluate("""canvas=>{
-        const {width:w, height:h}=canvas;
-        const rgba=canvas.getContext('2d').getImageData(0,0,w,h).data;
-        const red=i=>rgba[4*i]===161 && rgba[4*i+1]===14 &&
-            rgba[4*i+2]===72 && rgba[4*i+3]===255;
-        let point=0, count=0, head=0, best=0;
-        for(let i=0; i<w*h; i++) {
-            if(rgba[4*i]===219 && rgba[4*i+1]===40 && rgba[4*i+2]===93) {
-                point+=i%w;
-                count++;
-            }
-            if(!red(i)) continue;
-            let filled=0;
-            for(let x=-3;x<=3;x++)
-                for(let y=-3;y<=3;y++)
-                    if(red(i+x+y*w)) filled++;
-            if(filled>best) {best=filled; head=i%w;}
-        }
-        if(!count || best<30) throw Error('Missing P or direction arrow, coverage '+best);
-        return head-point/count;
-    }""")
+    # M8: screen offset of the arrow tip from P, and the DOM colours of both.
+    shape = page.evaluate('''()=>{const i=document.querySelector('#lesson').explorer.inspect();
+        const fill = s => {const el=document.querySelector('.sx-view [data-sx='+s+']');
+            const shape=el && (el.matches('path,polygon,ellipse,circle') ? el : el.querySelector('path,polygon,ellipse,circle'));
+            return shape ? getComputedStyle(shape).fill : null;};
+        return {dx: i.arrow.tip[0]-i.point.screen[0], arrow: fill('arrow'), P: fill('P')};}''')
+    assert shape['arrow'] == 'rgb(161, 14, 72)' and shape['P'] == 'rgb(219, 40, 93)', shape
+    return shape['dx']
 
 
 def check_visibility(page, scene):
     view = page.locator('.sx-view')
     view.scroll_into_view_if_needed()
-    page.wait_for_function('document.querySelector(".sx-view canvas:last-child").width > 300')
+    page.wait_for_function(INSPECT+".mode !== 'pending' && document.querySelector('.sx-view svg').clientWidth > 300")
     if scene == 'level':
-        # At c=1 on the bowl the far arc is visible, but the near wall
-        # hides the leftmost part of the circle until we rotate upwards.
-        def opacity(elevation):
-            return view.locator('canvas').last.evaluate("""(canvas, e) => {
-                const {width: w, height: h} = canvas, scale = Math.min(w/3.31, h/3.05);
-                const ctx = canvas.getContext('2d');
-                // In mesh coordinates the circle has radius .5 and z = -.555.
-                const sample = (x,y) => {
-                    const u = w/2 + x*scale, v = h/2 + (.555*Math.cos(e)-y*Math.sin(e))*scale;
-                    const rgba = ctx.getImageData(Math.round(u)-2, Math.round(v)-2, 5, 5).data;
-                    return Math.max(...rgba.filter((_,i) => i%4===3));
-                };
-                return [sample(0,.5), sample(-.5,0)];
-            }""", elevation)
-
-        far, left = opacity(.52)
-        assert far > 230 and 50 < left < 180, (far, left)
+        # At c=1 on the bowl the far arc is visible, but the near wall hides the left part of
+        # the circle until we rotate upwards. [1,0,1] lies on the far arc; [0,1,1] (the spec's
+        # first choice) is hidden too: its sight line re-enters the bowl near (-1.7, -1.77).
+        def state():
+            return page.evaluate('''()=>{const i=document.querySelector('#lesson').explorer.inspect();
+                return [i.isOccluded([1,0,1]), i.isOccluded([-1,0,1]), i.lines.rim?.hidden ?? null]}''')
+        initial = state()
+        assert initial[0] is False and initial[1] is True and initial[2] > 0, initial
         for _ in range(6):
             view.press('ArrowUp')
-        assert min(opacity(1.12)) > 230
+        page.wait_for_timeout(100)
+        raised = state()
+        assert raised[0] is False and raised[1] is False and raised[2] == 0, raised
         page.click('.sx-reset')
-        assert opacity(.52) == [far, left]
+        page.wait_for_timeout(100)
+        assert state() == initial, (state(), initial)
     elif scene == 'slope':
         # Look across a ridge from the far side of the sin(xy) surface.
         initial = page.inner_text('.sx-live')
@@ -367,6 +356,126 @@ def authoring(page):
     assert page.inner_text('.sx-error') and page.evaluate('demo.answer().point === null')
 
 
+def srcdoc(page, selector):
+    return page.eval_on_selector(selector, 'el=>el.hasAttribute("srcdoc")')
+
+
+def eager_frames(page, ids):
+    # CTM smoke: explicitly addressed scenes are sandboxed iframes with the bridge, loaded at once.
+    for id in ids:
+        page.wait_for_function('id=>document.getElementById(id)?.hasAttribute("srcdoc")', arg=id)
+        frame = page.evaluate('''id=>{const f=document.getElementById(id);
+            return [f.tagName, f.getAttribute('sandbox'), !!f.dataset.bridge, JSON.parse(f.dataset.linked).mode]}''', id)
+        assert frame == ['IFRAME', 'allow-scripts', True, 'eager'], (id, frame)
+
+
+def lazy_frames(page):
+    # M16: frames without an explicit id get their srcdoc only near the viewport.
+    page.set_viewport_size({'width':1280,'height':400})
+    page.goto(quarto+'surface.html')
+    eager_frames(page, ['terrain'])
+    page.wait_for_timeout(500)
+    road, slope = 'iframe[title$=road]', 'iframe[title$=slope]'
+    assert not srcdoc(page, road) and not srcdoc(page, slope)
+    get_frame(page, road)
+    assert srcdoc(page, road) and not srcdoc(page, slope)
+    tab = page.get_by_text('In a direction',exact=True)
+    tab.scroll_into_view_if_needed()
+    page.wait_for_timeout(300)
+    tab.click()
+    page.locator(slope).wait_for(state='visible')
+    get_frame(page, slope)
+    assert srcdoc(page, slope)
+    page.set_viewport_size({'width':1280,'height':940})
+
+
+def inline_page(page):
+    # M17: two inline scenes share one runtime with an eager assessed frame.
+    page.goto(quarto+'inline.html')
+    eager_frames(page, ['inline-check'])
+    hosts = page.locator('div.jsxgraph-scene')
+    assert hosts.count() == 2 and page.locator('iframe').count() == 1
+    clock = hosts.nth(1)
+    assert not clock.evaluate('el=>!!el.figure || !!el.querySelector(".sx")')
+    for i in range(2):
+        host = hosts.nth(i)
+        host.scroll_into_view_if_needed()
+        host.locator('.sx-map svg').first.wait_for()
+    road = hosts.nth(0)
+    assert road.evaluate('el=>el.figure.answer().point[0]') == .8
+    assert clock.get_attribute('lang') == 'en' and '2.00, 1.00' in clock.inner_text()
+    stats = page.evaluate('''()=>{const r=performance.getEntriesByType('resource').map(e=>e.name);
+        const n=s=>r.filter(u=>u.endsWith(s)).length;
+        return [n('/jsxgraphcore.js'), n('/jsxgraph-surface.js'), n('/jsxgraph-time.js')]}''')
+    assert stats == [1, 1, 1], stats
+    a = get_frame(page, '#inline-check')
+    coords(a, 1, 0)
+    btn = page.get_by_text('Sjekk svar').first
+    btn.scroll_into_view_if_needed()
+    page.wait_for_timeout(350)
+    btn.click()
+    page.wait_for_function("document.querySelector('output').textContent === 'Riktig.'")
+    width_ok(page)
+    assert page.evaluate('Object.keys(JXG.boards).length') >= 3
+    page.evaluate("dispatchEvent(new PageTransitionEvent('pagehide',{persisted:false}))")
+    assert page.evaluate('Object.keys(JXG.boards).length') == 0
+
+
+def scene3d(page):
+    # M19: plot3d with an authored spec and the parametric preset.
+    page.goto(quarto+'scene3d.html')
+    hosts = page.locator('div.jsxgraph-scene')
+    assert hosts.count() == 2
+    for i in range(2):
+        hosts.nth(i).evaluate('el=>el.scrollIntoView()')
+        hosts.nth(i).evaluate('''el=>new Promise(done=>{const check=()=>
+            el.figure || el.previousElementSibling?.getAttribute('role')==='alert' ? done() : setTimeout(check,50);check();})''')
+    alerts = page.locator('[role=alert]').all_inner_texts()
+    assert not [text for text in alerts if text.strip()], alerts
+    plot = hosts.nth(0)
+    assert plot.evaluate("el=>['bowl','rings','helix'].every(id=>!!el.figure.object(id))")
+    assert plot.locator('.sx-scene .sx-view svg').count() and hosts.nth(1).locator('.sx-scene').count()
+
+
+def no_webgl(browser):
+    # M14 (WP6): without WebGL the view draws a wireframe and the answer flow works.
+    context = browser.new_context(viewport={'width':1280,'height':940})
+    context.add_init_script('''(()=>{const get=HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext=function(type,...rest){return /webgl/i.test(type)?null:get.call(this,type,...rest)};})()''')
+    page = context.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)[:300]))
+    page.goto(plain+'index.html')
+    page.wait_for_function('typeof figure!=="undefined" && !!document.querySelector(".sx-map svg")')
+    assert 'wireframe' in page.inner_text('.sx-rotate')
+    assert answer(page) == [.5, .25]
+    page.click('.sx-view')
+    assert answer(page) != [.5, .25]
+    coords(page, 1, 1)
+    assert answer(page) == [1, 1]
+    assert not errors, errors
+    context.close()
+
+
+def export_image(page):
+    # M15 (WP6): the exported view contains the GL surface as an <image>.
+    page.goto(plain+'index.html')
+    page.wait_for_function('typeof figure!=="undefined" && !!document.querySelector(".sx-map svg")')
+    page.wait_for_function("figure.inspect().mode !== 'pending'")
+    svg = page.evaluate("atob(figure.board3d.renderer.dumpToDataURI().split(',')[1])")
+    assert '<image' in svg
+
+
+def load_error(page):
+    # M18: load errors use the scene's language from scenes.json.
+    page.route('**/jsxgraph-surface.js', lambda route: route.abort())
+    page.goto(quarto+'horizontal.html')
+    alert = page.locator('[role=alert]').first
+    alert.wait_for()
+    assert 'Figuren kunne ikke lastes inn' in alert.inner_text() and alert.get_attribute('lang') == 'nb'
+    page.unroute('**/jsxgraph-surface.js')
+
+
 def main(browser):
     context=browser.new_context(viewport={'width':1280,'height':940},has_touch=True)
     page=context.new_page()
@@ -377,6 +486,8 @@ def main(browser):
     page.set_default_timeout(6500)
     for host in [plain+'index.html',quarto+'surface.html']:
         f=measure(page,host)
+        if host.startswith(quarto):
+            eager_frames(page,['terrain'])
         page.wait_for_timeout(250)
         before=len(requests)
         context.set_offline(True)
@@ -427,6 +538,9 @@ def main(browser):
         assert len(requests)==before,requests[before:]
         context.set_offline(False)
     assessment(page)
+    lazy_frames(page)
+    inline_page(page)
+    scene3d(page)
     page.set_viewport_size({'width':1080,'height':850})
     before=len(requests)
     page.goto(quarto+'clock.html')
@@ -439,7 +553,8 @@ def main(browser):
     page.goto(plain+'lessons.html')
     for scene in ['level','saddle','plane','horizontal','road','slope']:
         page.select_option('select',scene)
-        assert page.evaluate('Object.keys(JXG.boards).length')==1
+        page.wait_for_selector('.sx-map svg')
+        assert page.evaluate('Object.keys(JXG.boards).length')==2
         if scene in ('level', 'slope'):
             check_visibility(page, scene)
         if scene=='plane':
@@ -451,6 +566,11 @@ def main(browser):
     authoring(page)
     page.goto(plain+'time.html')
     assert page.locator('.sx-map svg').count()==4
+    page.goto(plain+'index.html')
+    page.wait_for_function('typeof figure!=="undefined"')
+    export_image(page)
+    no_webgl(browser)
+    load_error(page)
     page.route('**/jsxgraph-surface.js', lambda route: route.abort())
     page.goto(quarto+'surface.html')
     page.locator('[role=alert]').first.wait_for()

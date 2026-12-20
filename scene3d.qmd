@@ -1,0 +1,25 @@
+---
+title: "3D plots"
+format:
+  html:
+    toc: false
+    grid:
+      body-width: 1080px
+filters: [jsxgraph]
+jsxgraph:
+  scene-frame: inline
+---
+
+A `plot3d` scene draws the objects of its `spec` attribute: graphs and
+parametric surfaces, space curves, vectors, points and level curves. Drag to
+turn the view. Without `spec` it shows a default scene.
+
+```{.jsxgraph scene="plot3d" spec='{"objects":[{"id":"bowl","type":"graph","z":"x^2+y^2","x":[-1.5,1.5],"y":[-1.5,1.5]},{"id":"rings","type":"levels","of":"bowl","levels":5,"on":"both"},{"id":"helix","type":"curve","x":"cos(t)","y":"sin(t)","z":"1+t/6","t":[0,"2pi"]}],"controls":["resolution","zclip","opacity"]}'}
+```
+
+## A parametric surface
+
+A translucent torus with a helix on it and normal vectors.
+
+```{.jsxgraph scene="parametric"}
+```

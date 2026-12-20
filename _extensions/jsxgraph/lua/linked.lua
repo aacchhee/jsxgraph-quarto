@@ -1,48 +1,133 @@
 -- A scene is an empty JSXGraph CodeBlock, so existing assessment filters see it.
-local descriptions = {
-    explorer = "On [−2, 2]², f(x,y) = 7xy/exp(x²+y²). At (0.5, 0.25) the height is about 0.640 and the gradient is about (0.640, 2.241). Project the gradient onto a unit vector to find the slope.",
-    road = "The road y = 2 − x on the bowl lifts to z = 2(x − 1)² + 2. At (1, 1) the level circle is tangent to the road. The minimum distance is √2 km.",
-    slope = "For z = sin(xy) at (2, −1), the profile along u is sin((2 + t cos θ)(−1 + t sin θ)). Its slope at t = 0 is cos(−2)(−cos θ + 2 sin θ).",
-    saddle = "Through the saddle at the origin the profile is t² cos(2θ). It bends up at 0°, is flat at 45° and bends down at 90°.",
-    plane = "On the hemisphere the diagonal has height √(9 − 2a²). At a = 2 the parameter slope is −4 and the unit slope is −2√2.",
-    level = "Intersect z = x² + y² with z = c. The radius is √c for c > 0 and the intersection is the origin for c = 0.",
-    horizontal = "Velg et punkt på flaten z = (x² − 1)² + y² der tangentplanet er vannrett. Begge koordinatene må ligge mellom −1,5 og 1,5.",
-    clock = "For a ≤ t < 4 the signals are t and t − a. Both are zero outside this interval. The left endpoint belongs to the rising segment and the right endpoint to the zero segment.",
-    circuit = "The voltage trace and phase plot share t between 0 and 2π. V = 5 − 5 exp(−t)(sin t + cos t) and I = 10 exp(−t) sin t. Both start at zero."
-}
-local function escape(text)
-    return text:gsub('&','&amp;'):gsub('"','&quot;'):gsub('<','&lt;'):gsub('>','&gt;')
+-- Scene data (modules, attributes, languages, messages and descriptions) lives in
+-- scenes.json, which scripts/sync-surface.py copies from ../jsxgraph/extensions/surface.
+local here = pandoc.path.directory(debug.getinfo(1, 'S').source:sub(2))
+local default_dir = pandoc.path.directory(here)
+
+-- Every attribute a lesson may take. Only the keys listed in the scene's `attrs` are passed on.
+local vocabulary = {'x', 'y', 'a', 't', 'c', 'angle', 'expression', 'overlays', 'spec'}
+local modes = {eager = true, lazy = true, inline = true}
+
+local loaded = {}
+local function data(dir)
+    dir = dir or default_dir
+    if loaded[dir] then return loaded[dir] end
+    local path = pandoc.path.join({dir, 'resources', 'linked', 'scenes.json'})
+    local file = io.open(path, 'r')
+    if not file then error('Run scripts/sync-surface.py: scenes.json missing') end
+    local text = file:read('a')
+    file:close()
+    loaded[dir] = quarto.json.decode(text)
+    return loaded[dir]
 end
 
-return function(dir, opt, id, bridge, scenes)
-    local name = opt.scene
-    local description = assert(descriptions[name], "Unknown JSXGraph scene: " .. name)
-    if name == 'explorer' and (opt.expression or opt.x) then
-        description = "Study the level curves of f(x,y) = " .. (opt.expression or "7xy/exp(x²+y²)") ..
-            ". At (" .. (opt.x or "0.5") .. ", " .. (opt.y or "0.25") .. ") find the slope in a unit direction using the gradient."
+local function entry(name, dir)
+    local scenes = data(dir).scenes
+    local scene = name and scenes[name]
+    if type(scene) ~= 'table' then
+        local names = {}
+        for key in pairs(scenes) do table.insert(names, key) end
+        table.sort(names)
+        error('Unknown JSXGraph scene "' .. tostring(name) .. '". Valid scenes: ' .. table.concat(names, ', '))
     end
-    if not bridge then return pandoc.Para({pandoc.Str(opt.fallback or description)}) end
+    return scene
+end
+
+local function escape(text)
+    return (text:gsub('&','&amp;'):gsub('"','&quot;'):gsub('<','&lt;'):gsub('>','&gt;'))
+end
+
+local function contains(list, value)
+    for _, item in ipairs(list or {}) do
+        if item == value then return true end
+    end
+    return false
+end
+
+-- descriptionTemplate is used when one of its placeholders is given as an attribute.
+local function describe(scene, opt)
+    local template = scene.descriptionTemplate
+    if template then
+        local templated = false
+        for key in template:gmatch('{(%w+)}') do
+            if opt[key] and contains(scene.attrs, key) then templated = true end
+        end
+        if templated then
+            local defaults = scene.defaults or {}
+            return (template:gsub('{(%w+)}', function(key)
+                return opt[key] or defaults[key] or ''
+            end))
+        end
+    end
+    return scene.description
+end
+
+local function mode(opt)
+    if opt.assessment_id or opt.iframe_id then
+        -- CTM and the bridge address an explicit id as an <iframe>: always a frame, loaded at once.
+        if opt.frame and opt.frame ~= 'eager' then
+            quarto.log.warning('JSXGraph scene ' .. opt.scene .. ': frame="' .. opt.frame ..
+                '" ignored, a scene with assessment_id or iframe_id is always an eager frame')
+        end
+        return 'eager'
+    end
+    local value = opt.frame or opt['scene-frame'] or 'lazy'
+    if not modes[value] then
+        quarto.log.warning('JSXGraph scene ' .. opt.scene .. ': frame must be eager, lazy or inline, not "' ..
+            value .. '". Using lazy.')
+        return 'lazy'
+    end
+    return value
+end
+
+local function module(name)
+    return entry(name).module
+end
+
+local function render(dir, opt, id, bridge, scenes)
+    local name = opt.scene
+    local scene = entry(name, dir)
+    if not bridge then return pandoc.Para({pandoc.Str(opt.fallback or describe(scene, opt))}) end
     assert(id:match("^[%w_.:%-]+$"), "Use a simple JSXGraph assessment_id")
     local attrs = {}
-    for _,key in ipairs({'x','y','a','t','c','angle','expression','overlays'}) do
-        if opt[key] then attrs[key] = opt[key] end
+    for _, key in ipairs(vocabulary) do
+        if opt[key] then
+            if contains(scene.attrs, key) then
+                attrs[key] = opt[key]
+            else
+                quarto.log.warning('JSXGraph scene ' .. name .. ' ignores the attribute ' .. key)
+            end
+        end
     end
-    local flat = name == 'clock' or name == 'circuit'
-    local module = flat and 'time' or 'surface'
+    local lang = scene.lang or 'en'
+    local messages = {}
+    for key, value in pairs((data(dir).messages or {})[lang] or {}) do messages[key] = value end
+    for key, value in pairs(scene.messages or {}) do messages[key] = value end
+    local how = mode(opt)
     -- Bundles built by `make surface` in ../jsxgraph, staged by scripts/sync-surface.py.
-    local files = {'linked/jsxgraphcore.js','linked/jsxgraph.css','linked/explorer.css'}
-    if scenes.time then table.insert(files, 'linked/jsxgraph-time.js') end
-    if scenes.surface then table.insert(files, 'linked/jsxgraph-surface.js') end
+    -- Inline scenes reuse these resources through the loader (blob: URLs), so there is one copy.
+    local files = {'linked/jsxgraphcore.js', 'linked/jsxgraph.css', 'linked/explorer.css', 'linked/scenes.json'}
+    if scenes and scenes.time then table.insert(files, 'linked/jsxgraph-time.js') end
+    if scenes and scenes.surface then table.insert(files, 'linked/jsxgraph-surface.js') end
     local resources = {}
-    for _,file in ipairs(files) do
-        table.insert(resources, pandoc.path.join({dir,'resources',file}))
+    for _, file in ipairs(files) do
+        table.insert(resources, pandoc.path.join({dir, 'resources', file}))
     end
     quarto.doc.add_html_dependency({
-        name='jsxgraph-linked', version='1', scripts={pandoc.path.join({dir,'linked-loader.js'})},
+        name='jsxgraph-linked', version='1', scripts={pandoc.path.join({dir, 'linked-loader.js'})},
         resources=resources
     })
-    local cfg = quarto.json.encode({id=id,scene=name,attrs=attrs,flat=flat,module=module})
-    return pandoc.RawBlock('html',string.format(
+    local cfg = escape(quarto.json.encode({id=id, scene=name, attrs=attrs, module=scene.module,
+        lang=lang, messages=messages, mode=how}))
+    local fallback = escape(opt.fallback or describe(scene, opt))
+    if how == 'inline' then
+        return pandoc.RawBlock('html', string.format(
+            '<div class="jsxgraph-scene" id="%s" data-linked="%s" lang="%s"></div><noscript>%s</noscript>',
+            id, cfg, escape(lang), fallback))
+    end
+    return pandoc.RawBlock('html', string.format(
         '<iframe id="%s" title="JSXGraph · %s" sandbox="allow-scripts" style="display:block;width:100%%;border:0" height="620" data-linked="%s" data-bridge="%s"></iframe><noscript>%s</noscript>',
-        id,name,escape(cfg),quarto.base64.encode(bridge),escape(opt.fallback or description)))
+        id, name, cfg, quarto.base64.encode(bridge), fallback))
 end
+
+return {render = render, module = module}

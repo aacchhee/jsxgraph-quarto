@@ -368,4 +368,7 @@ MIT License. See [LICENSE](LICENSE) for details.
 
 ## Linked surface lessons
 
-See [the build instructions and examples](docs/surface.md) for the optional, locally built scene extension.
+See [the build instructions and examples](docs/surface.md) for the optional, locally built scene extension:
+interactive surface lessons and [3D plots](docs/surface.md#3d-plots) (`scene="plot3d"` with a JSON `spec`), in
+sandboxed frames or [inline in the page](docs/surface.md#frames-lazy-frames-and-inline-scenes)
+(`jsxgraph: {scene-frame: inline}`).

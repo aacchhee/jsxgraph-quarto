@@ -1,0 +1,37 @@
+---
+title: "Inline scenes"
+format:
+  html:
+    toc: false
+    grid:
+      body-width: 1080px
+filters: [jsxgraph, examples/parent.lua]
+jsxgraph:
+  scene-frame: inline
+---
+
+With `scene-frame: inline` in the front matter, scenes without an id are mounted
+directly in the page. They share one copy of JSXGraph and the plugin, and each
+one starts when it is scrolled into view. A scene with an `assessment_id` stays
+a sandboxed frame, so an assessment host can address it.
+
+## A framed, assessed scene
+
+Choose a point where the tangent plane is horizontal, then check the answer.
+
+```{.jsxgraph scene="horizontal" assessment_id="inline-check"}
+```
+
+## Along a road
+
+Where does the road first touch a level circle as its radius increases?
+
+```{.jsxgraph scene="road" x="0.8"}
+```
+
+## Two time signals
+
+This block asks for inline mode itself with `frame="inline"`.
+
+```{.jsxgraph scene="clock" a="1" t="2" frame="inline"}
+```
