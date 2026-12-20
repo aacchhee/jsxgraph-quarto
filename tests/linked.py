@@ -533,10 +533,13 @@ def gallery(page):
     cfgs = page.evaluate("""()=>[...document.querySelectorAll('div.jsxgraph-scene')].map(el=>{
         const c=JSON.parse(el.dataset.linked);return [c.scene,c.lang,c.share&&c.share.key,el.lang]})""")
     assert cfgs == [[s, l, k, l] for s, l, k, _ in GALLERY], cfgs
+    scenes = json.loads((repo/'_extensions/jsxgraph/resources/linked/scenes.json').read_text())['scenes']
     for i, (scene, lang, key, count) in enumerate(GALLERY):
         host = gallery_host(page, i)
         info = host.evaluate(WINDOW_INFO)
-        assert len(info['fallback']) > 60 and info['share'] == 1 and not info['error'], (scene, info)
+        description = scenes[scene] if lang == 'en' else scenes[scene]['i18n'][lang]
+        assert info['fallback'] == description['description'], (scene, info)
+        assert info['share'] == 1 and not info['error'], (scene, info)
         assert info['mode'] in ('webgl2', 'webgl1', 'cpu'), (scene, info)
         if count is not None:
             assert info['objects'] == count, (scene, info)

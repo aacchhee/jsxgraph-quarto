@@ -13,8 +13,8 @@ jsxgraph:
 
 Each window below is one scene of the plugin, mounted in the page. Drag to turn
 a view. The state of every window (camera, sliders, points) is kept in the page
-address, so **Copy link** gives a link that opens the page as you see it. The
-text under each heading is also the fallback when the figure cannot run.
+address, so **Copy link** gives a link that opens the page as you see it. If a
+figure cannot run, the scene's own description appears in its place.
 
 ## A parametric surface: the Möbius strip
 

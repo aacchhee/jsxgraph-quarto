@@ -40,8 +40,9 @@ quarto add jsxgraph/jsxgraph-quarto
 **Manually**
 
 1. Create `_extensions/jsxgraph` in your project folder.
-2. Copy `_extension.yml`, `graph-editor.js`, and the `lua` and `resources`
-   folders into `_extensions/jsxgraph`.
+2. Copy `_extension.yml`, `graph-editor.js`, `linked-loader.js`, `LICENSE`, and the
+   `lua` and `resources` folders into `_extensions/jsxgraph`. For scene blocks,
+   [stage the pinned runtime](docs/surface.md) before copying.
 
 ---
 
@@ -59,12 +60,12 @@ Make sure [Node.js](https://nodejs.org/) is installed on your system. This is re
 
 #### 2. DOM Generator Options for SVG Export
 
-JSXGraph Extention supports different DOM generators to render SVGs. You can choose from `chrome`, `jsdom`, or `playwright`. The table below shows the required npm packages and setup for each option:
+Choose `chrome` or `playwright` to render SVGs. The table below shows the required npm packages and setup for each option:
 
 | Generator    | npm / Setup Steps                                                                                                                            | Notes                                                                                                   |
 |-------------|-----------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
 | `chrome`    | Install via npm: <br>```bash npm install puppeteer ```<br>Requires local Chrome installation.                                                 | Download Chrome from [Google Chrome](https://www.google.com/chrome/). Uses real browser environment.                               |
-| `playwright`| Install via npm: <br>```bash npm install playwright ``` <br>Then install Chrome for Playwright: <br>```bash npx playwright install chrome ``` | Provides a controlled browser environment.                                                              |
+| `playwright`| Install via npm: <br>```bash npm install playwright ``` <br>Then install Chromium for Playwright. <br>```bash npx playwright install chromium ``` | Provides a controlled browser environment.                                                              |
 
 
 **Note**
@@ -102,7 +103,7 @@ filters:
 |----------------|--------------------------------------------------------------------------------|----------|
 | `aspect_ratio` | Sets the `width`-to-`height` ratio.                                            | `1/1`    |
 | `class`        | Adds a CSS class to the `<iframe>`.                                            | `none`   |
-| `dom`          | DOM generator for `svg`: `chrome` or`playwright`.                              | `chrome` |
+| `dom`          | DOM generator for `svg`: `chrome` or `playwright`.                              | `chrome` |
 | `echo`         | Displays the JSXGraph source code.                                             | `false`  |
 | `height`       | Height in pixels (e.g. `500`).                                                 | —        |
 | `assessment_id`| Gives the iframe and assessment protocol a stable identifier.                  | generated |
@@ -117,7 +118,7 @@ filters:
 | `src_jxg_post` | JavaScript files loaded after `src_jxg` and before the board code, separated by spaces (JSXGraph extensions, an `options.js`). | none |
 | `src_mjx`      | Path to the MathJax file.                                                      | jsDelivr, latest MathJax 4.x |
 | `src_mjx_preload` | URL or local path of a script that runs before the MathJax script (interactive output only; see [Configuring MathJax before it loads](#configuring-mathjax-before-it-loads)). | none |
-| `style`        | Custom CSS (e.g. `border: 5px solid red; border-radius: 10px;`).               | `none`   |
+| `style`        | Custom CSS (e.g. `border: 5px solid red; border-radius: 10px;`). | `border:1px solid black; border-radius:10px;` |
 | `textwidth`    | Absolute textwidth  (e.g. `15.5cm`, `5in`).                                    | `20cm`   |
 | `unit`         | Unit for `width`and `height` (e.g. `px`, `em`, `rem`, `cm`, `mm`, `in`, `pt`). | `px`     |
 | `width`        | Width in pixels (e.g. `500`).                                                  | —        |

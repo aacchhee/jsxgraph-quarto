@@ -227,6 +227,12 @@ them. The lesson styles are scoped to `.sx`, so they do not touch the rest of
 the page. [inline.qmd](../inline.qmd) mixes two inline scenes with an assessed
 frame.
 
+Ordinary `.jsxgraph` code blocks can share a page with inline lessons. Each
+ordinary board loads the released core in its own sandboxed data-URL frame.
+The inline figures use a single fork build in the page. The two runtimes have
+separate `JXG` globals. Ordinary blocks still need their own local assets for
+offline use and require a browser policy that permits data-URL frames.
+
 A hidden figure (for example in an inactive tab) waits for a positive layout
 width. The parent accepts size messages only from its own frames. Page
 teardown releases resources. If a local file cannot be loaded, the scene shows
@@ -305,24 +311,24 @@ update them.
   that point really is hidden. The explorer's browser test ray-casts through
   the displayed box and agrees with `isOccluded`.
 
-One Chromium headless run, Linux, 1280 × 940 CSS pixels, no throttling,
-uncompressed HTTP and max-age 3600. Browser transferSize includes estimated
-headers. First usable here means live answer API, map SVG and two animation
-frames. Cold and warm are first and second visits in the same context.
+### Measuring this build
 
-| Page | Cold bytes | Warm bytes | Cold ms | Warm ms |
-| --- | ---: | ---: | ---: | ---: |
-| Plain | 1,064,548 | 0 | 340 | 262 |
-| Three-figure Quarto lesson | 1,839,672 | 0 | 469 | 394 |
-| Inline page (two inline scenes, one frame) | 1,828,717 | 0 | | |
+After syncing, run this command in the Quarto checkout to count the raw
+plugin bytes added to a plain page. The total excludes JSXGraph itself,
+the 2D time bundle and the HTML wrapper.
 
-The plain plugin adds 59,829 raw JS/CSS bytes beyond JSXGraph and the HTML
-wrapper (jsxgraph-surface.js and explorer.css). The shared JSXGraph JS and CSS
-total 1,001,781 bytes. A surface frame now gets two scripts as data URLs
-(core and one bundle) instead of seven (core, boards, math, surface, map,
-explorer and presets). Thirty synthetic drag samples after five
-warmups, one move per animation frame, gave median / p95 intervals of
-16.6 / 23.3 ms on the map and 16.7 / 16.8 ms while rotating. This is local
-timing, not a device guarantee. Real phones, alternate browser engines and a
-network outage before initial loading were not tested. The plain README
-covers numerical and projection limits.
+```sh
+wc -c _extensions/jsxgraph/resources/linked/jsxgraph-surface.js _extensions/jsxgraph/resources/linked/explorer.css
+```
+
+For network costs, `tests/linked.py` prints the measured cold and warm
+transfer sizes and time to first use for the plain explorer and the
+three-figure Quarto lesson. These are the first and second visits in one
+headless Chromium context at 1280 × 940 CSS pixels. The loopback server uses
+uncompressed HTTP and a one-hour cache lifetime. The browser's transfer
+size includes estimated headers. The timer stops once the answer API
+and map SVG are available and two animation frames have run.
+
+Record the runtime commit, browser version and machine load with the
+results. SwiftShader timings depend on host CPU use. These checks do
+not measure phone hardware or network loss before initial loading.
