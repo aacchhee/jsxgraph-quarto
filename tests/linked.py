@@ -29,11 +29,6 @@ class Static(SimpleHTTPRequestHandler):
         pass
 
 
-server = ThreadingHTTPServer(('127.0.0.1', 0), Static)
-Thread(target=server.serve_forever, daemon=True).start()
-origin = 'http://127.0.0.1:%d/' % server.server_port
-plain = origin+'jsxgraph/extensions/surface/'
-quarto = origin+'jsxgraph-quarto/'
 FIELD = '.sx-map [data-sx=field]'
 # The explorer handle of a lesson page (#lesson) or of index.html (figure).
 HANDLE = "(document.querySelector('#lesson')?.explorer ?? globalThis.figure)"
@@ -153,7 +148,26 @@ def drag(f, selector):
     # allowed for scheduling and software rendering on a shared CI runner.
     budget = float(os.environ.get('JXG_DRAG_P95_MS', 50))
     assert math.isfinite(budget) and budget > 0, budget
-    values=f.evaluate("""async selector=>{
+    # A single late batch can reflect shared-runner scheduling. Require both
+    # repeat batches to pass. Never retry the rest of the linked suite.
+    def measure_batch():
+        values = drag_samples(f, selector)
+        assert len(values) == 30 and all(math.isfinite(t) and t >= 0 for t in values)
+        p95 = sorted(values)[math.ceil(.95 * len(values)) - 1]
+        print(selector, 'median, p95 ms', round(statistics.median(values), 1), round(p95, 1), flush=True)
+        return values, p95
+
+    values, p95 = measure_batch()
+    if p95 > budget:
+        print(selector, 'above budget, checking two more batches', flush=True)
+        for _ in range(2):
+            values, p95 = measure_batch()
+            assert p95 <= budget, f'{selector} p95 {p95:.1f} ms exceeds {budget:g} ms (target 25 ms)'
+    return values
+
+
+def drag_samples(f, selector):
+    return f.evaluate("""async selector=>{
         const el=document.querySelector(selector),r=el.getBoundingClientRect(),times=[];
         // Synthetic moves on the same captured pointer, one sample per frame.
         const event=(name,x)=>el.dispatchEvent(new PointerEvent(name,{bubbles:true,pointerId:1,isPrimary:true,clientX:r.left+r.width*x,clientY:r.top+r.height*.46}));
@@ -170,11 +184,6 @@ def drag(f, selector):
         el.setPointerCapture=capture;
         return times.slice(5);
     }""",selector)
-    assert len(values) == 30
-    p95 = sorted(values)[math.ceil(.95 * len(values)) - 1]
-    print(selector, 'median, p95 ms', round(statistics.median(values), 1), round(p95, 1), flush=True)
-    assert p95 <= budget, f'{selector} p95 {p95:.1f} ms exceeds {budget:g} ms (target 25 ms)'
-    return values
 
 
 def test_data():
@@ -855,6 +864,11 @@ def review2_embed(page):
 
 
 if __name__=='__main__':
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Static)
+    Thread(target=server.serve_forever, daemon=True).start()
+    origin = 'http://127.0.0.1:%d/' % server.server_port
+    plain = origin+'jsxgraph/extensions/surface/'
+    quarto = origin+'jsxgraph-quarto/'
     test_checker()
     with sync_playwright() as pw:
         default='/opt/pw-browsers/chromium' if os.path.exists('/opt/pw-browsers/chromium') else '/usr/bin/chromium'

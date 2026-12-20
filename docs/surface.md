@@ -295,8 +295,9 @@ executable; the default is /opt/pw-browsers/chromium if it exists, else
 switches offline after load, and checks real UI interactions, 320 px touch
 emulation, disposal, hidden tabs, the parent and the example checker. Map
 and orbit drags each run five warm-up frames and 30 measured pointer moves
-with SwiftShader. The test prints median and p95 frame intervals. It fails
-above 50 ms p95 to allow for scheduling delays on shared CI runners. Set
+with SwiftShader. The test prints median and p95 frame intervals. If p95 exceeds
+50 ms, it measures the same drag twice more to check for scheduling delays
+on shared runners. Both repeats must meet the limit. Set
 `JXG_DRAG_P95_MS=25` for the strict 25 ms target on an idle machine.
 
 The test checks that frames with an explicit assessment id load at once and
