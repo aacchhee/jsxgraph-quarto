@@ -834,7 +834,7 @@ def review2_embed(page):
     assert nb['names'] == nb['titles'] == ['Spenning · V(t)', 'Fasediagram · (V, I)'], nb
     assert nb['by'] == [nb['page']] * 2 and nb['page'].startswith('Spenningskurven og fasediagrammet'), nb
     assert nb['title'].startswith('Interaktiv figur: Spenningskurven') and nb['lang'] == 'nb', nb
-    assert re.fullmatch(r'\(V, I\) = \(\d,\d\d, \d,\d\d\)', nb['readout']), nb
+    assert re.fullmatch(r'\(V, I\) = \(\d,\d\d; \d,\d\d\)', nb['readout']), nb
     # The inline clock: its boards point to the page's description.
     page.goto(quarto+'inline.html')
     clock = page.locator('div.jsxgraph-scene').nth(1)

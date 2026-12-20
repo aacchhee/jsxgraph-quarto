@@ -53,3 +53,35 @@ test('the frame id, cfg.id and the bridge id are one id; a taken block identifie
     assert.match(r.stderr, /block identifier #named is used by an earlier scene/);
   } finally { cleanup(r.dir); }
 });
+
+test('translated explorer fallbacks use the authored formula and translated coordinate defaults', { skip }, () => {
+  const document = [
+    '---', 'title: t', 'filters: [jsxgraph]', 'lang: nb', '---', '',
+    ...block('.jsxgraph scene="explorer" expression="sin(x*y)"'),
+    ...block('.jsxgraph scene="explorer" x="1.25" y="2" frame="inline"'),
+    ...block('.jsxgraph scene="explorer"'),
+    ...block('.jsxgraph scene="explorer" fallback="Forfatterens tekst"')
+  ].join('\n');
+  const prefix = '_extensions/jsxgraph/resources/linked/';
+  // Only the metadata is needed to exercise the filter. Keep this test independent of a sibling build.
+  const files = { 'a.qmd': document };
+  for (const name of ['jsxgraphcore.js', 'jsxgraph-surface.js', 'jsxgraph.css', 'explorer.css'])
+    files[prefix + name] = '';
+  files[prefix + 'scenes.json'] = JSON.stringify({
+    messages: { en: {}, nb: {} },
+    scenes: { explorer: {
+      module: 'surface', lang: 'en', attrs: ['x', 'y', 'expression'], description: 'Default',
+      defaults: { x: '0.5', y: '0.25', expression: 'x*y' },
+      descriptionTemplate: 'Study {expression} at ({x}, {y}).',
+      i18n: { nb: { description: 'Standardtekst', defaults: { x: '0,5', y: '0,25' },
+        descriptionTemplate: 'Undersøk {expression} i ({x}; {y}).' } }
+    } }
+  });
+  const r = renderProject({ quarto, files, doc: 'a.qmd' });
+  try {
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual([...r.html.matchAll(/<noscript>(.*?)<\/noscript>/g)].map(m => m[1]), [
+      'Undersøk sin(x*y) i (0,5; 0,25).', 'Undersøk x*y i (1,25; 2).', 'Standardtekst', 'Forfatterens tekst'
+    ]);
+  } finally { cleanup(r.dir); }
+});

@@ -79,8 +79,7 @@ local function describe_spec(opt, lang)
 end
 
 -- The text fallback: `fallback`, else (a block with `spec`) a description of the spec, else the
--- scene's description in `lang` (scenes.json i18n), else descriptionTemplate when one of its
--- placeholders is given as an attribute, else the description.
+-- localised template when the author supplied a placeholder, else the localised description.
 local function describe(scene, opt, lang)
     if opt.fallback then return opt.fallback end
     if opt.spec and contains(scene.attrs, 'spec') then
@@ -89,10 +88,8 @@ local function describe(scene, opt, lang)
         return describe_spec(opt, lang)
     end
     local translated = lang and (scene.i18n or {})[lang]
-    if lang ~= scene.lang and type(translated) == 'table' and translated.description then
-        return translated.description
-    end
-    local template = scene.descriptionTemplate
+    local text = lang ~= scene.lang and type(translated) == 'table' and translated or scene
+    local template = text.descriptionTemplate
     if template then
         local templated = false
         for key in template:gmatch('{(%w+)}') do
@@ -101,11 +98,15 @@ local function describe(scene, opt, lang)
         if templated then
             local defaults = scene.defaults or {}
             return (template:gsub('{(%w+)}', function(key)
-                return opt[key] or defaults[key] or ''
+                local value = opt[key] or (text.defaults or {})[key] or defaults[key] or ''
+                if lang == 'nb' and (key == 'x' or key == 'y') then
+                    return (tostring(value):gsub('%.', ','))
+                end
+                return value
             end))
         end
     end
-    return scene.description
+    return text.description or scene.description
 end
 
 local function mode(opt)
