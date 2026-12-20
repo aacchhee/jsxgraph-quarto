@@ -173,8 +173,9 @@ for explorers the point, angle, overlays and formula. A **Copy link** button
 copies the address. The entry is `#sx.<key>=<payload>`; other parts of the hash
 are kept, and the address is changed with `history.replaceState`, so the back
 button is not affected. The key is the block identifier (`#planes-demo`), else
-the scene name with `-2`, `-3`, … for repeats in document order. Pages that
-rely on scrolling to an anchor should not turn sharing on.
+the scene name with `-2`, `-3`, … for repeats in document order. Following a heading keeps shared entries alongside the anchor. Pasting
+a different shared link for the same page updates the matching figures in
+place.
 
 A block identifier also becomes the element id, so a page can link to the
 figure. For a frame it is also the id that the assessment bridge answers to,
@@ -194,7 +195,10 @@ parser); invalid fields are skipped. Inline scenes write the hash themselves.
 A frame posts `{type: 'jsxgraph-share', key, payload}` to the page; the loader
 accepts it only from that frame's window, for that frame's key and with a
 payload matching the pattern, writes the hash and answers with
-`{type: 'jsxgraph-share-url', url}`, which the frame's Copy link uses.
+`{type: 'jsxgraph-share-url', key, url}`, which the frame's Copy link uses.
+When navigation changes a frame's entry, the loader forwards it as
+`{type: 'jsxgraph-share-restore', key, entry}`. The frame accepts only its
+own key from its parent and validates the decoded state again.
 
 ## Frames, lazy frames and inline scenes
 

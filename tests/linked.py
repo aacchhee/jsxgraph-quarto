@@ -484,6 +484,15 @@ def shared_frame(page):
     page.evaluate("postMessage({type:'jsxgraph-share',key:'torus-frame',payload:'e30'},'*')")
     page.wait_for_timeout(100)
     assert payload_state(page, 'torus-frame') == state
+    # Preserve a heading and apply another link without remounting the frame.
+    saved = page.evaluate('location.hash')
+    page.evaluate("location.hash = 'a-parametric-surface'")
+    page.wait_for_function("location.hash.startsWith('#a-parametric-surface&sx.torus-frame=')")
+    frame.scroll_into_view_if_needed()  # The heading jumped away from the frame. Resume its animation frames.
+    f.evaluate('figure.setCamera({azimuth: 1.25})')
+    page.wait_for_function("old=>!location.hash.includes(old.slice(1))", arg=saved)
+    page.evaluate("saved=>location.hash=saved", saved)
+    f.wait_for_function("Math.abs(figure.camera().azimuth - 0.25) < 1e-6")
     page.reload()
     frame = page.locator('#torus-frame')
     frame.scroll_into_view_if_needed()
