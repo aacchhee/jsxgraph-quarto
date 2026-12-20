@@ -4,6 +4,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from urllib.parse import urlparse
 import os
+import math
 import statistics
 import json
 import base64
@@ -147,7 +148,11 @@ def measure(page,url):
     return f
 
 
-def drag(f,selector):
+def drag(f, selector):
+    # Nearest-rank p95. The teaching target is 25 ms, with one more 25 ms
+    # allowed for scheduling and software rendering on a shared CI runner.
+    budget = float(os.environ.get('JXG_DRAG_P95_MS', 50))
+    assert math.isfinite(budget) and budget > 0, budget
     values=f.evaluate("""async selector=>{
         const el=document.querySelector(selector),r=el.getBoundingClientRect(),times=[];
         // Synthetic moves on the same captured pointer, one sample per frame.
@@ -165,7 +170,11 @@ def drag(f,selector):
         el.setPointerCapture=capture;
         return times.slice(5);
     }""",selector)
-    print(selector,'median, p95 ms',round(statistics.median(values),1),round(sorted(values)[28],1),flush=True)
+    assert len(values) == 30
+    p95 = sorted(values)[math.ceil(.95 * len(values)) - 1]
+    print(selector, 'median, p95 ms', round(statistics.median(values), 1), round(p95, 1), flush=True)
+    assert p95 <= budget, f'{selector} p95 {p95:.1f} ms exceeds {budget:g} ms (target 25 ms)'
+    return values
 
 
 def test_data():
@@ -837,4 +846,6 @@ if __name__=='__main__':
     test_checker()
     with sync_playwright() as pw:
         default='/opt/pw-browsers/chromium' if os.path.exists('/opt/pw-browsers/chromium') else '/usr/bin/chromium'
-        main(pw.chromium.launch(executable_path=os.getenv('CHROMIUM',default),args=['--no-sandbox']))
+        main(pw.chromium.launch(executable_path=os.getenv('CHROMIUM',default), args=[
+            '--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'
+        ]))

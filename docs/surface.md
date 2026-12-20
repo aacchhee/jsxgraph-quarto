@@ -277,8 +277,14 @@ git checkout screenshots
 executable; the default is /opt/pw-browsers/chromium if it exists, else
 /usr/bin/chromium. It starts a loopback HTTP server, measures two loads,
 switches offline after load, and checks real UI interactions, 320 px touch
-emulation, disposal, hidden tabs, the parent and the example checker. It also
-checks that frames with an id load at once and others only near the viewport,
+emulation, disposal, hidden tabs, the parent and the example checker. Map
+and orbit drags each run five warm-up frames and 30 measured pointer moves
+with SwiftShader. The test prints median and p95 frame intervals. It fails
+above 50 ms p95 to allow for scheduling delays on shared CI runners. Set
+`JXG_DRAG_P95_MS=25` for the strict 25 ms target on an idle machine.
+
+The test checks that frames with an explicit assessment id load at once and
+lazy frames only near the viewport,
 that inline.qmd transfers JSXGraph once and still grades its framed scene,
 the Norwegian load error, and the 3D plots on scene3d.qmd. On gallery.qmd it
 mounts every window, plays `wave` (a changes within a second), reads the
