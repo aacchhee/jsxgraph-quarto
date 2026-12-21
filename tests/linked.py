@@ -87,7 +87,8 @@ def exercise(page, f):
     entry='input[name=formula]'
     f.fill(entry,'sin(')
     f.press(entry,'Enter')
-    assert f.inner_text('.sx-error') and '7·x·y' in f.inner_text('.sx-interpreted')
+    assert f.inner_text('.sx-error') and '7·x·y' in f.text_content('.sx-interpreted')
+    assert f.locator('.sx-interpreted math mfrac').count()==1
     f.fill(entry,'x^2+y^2')
     f.press(entry,'Enter')
     coords(f,1,1)
