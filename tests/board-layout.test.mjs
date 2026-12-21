@@ -274,3 +274,66 @@ test('boards without keepaspectratio, or set up with units, are left to JSXGraph
     assert.equal(board.resizeContainer, proto.resizeContainer);
   }
 });
+
+test('an optional summary can sort nested values without changing the grading payload', async () => {
+  const { register, request, replies } = assessment();
+  const answer = { points: [[3, 1], [1, 2]] };
+  register({
+    response: () => answer,
+    ai: { summary: async (data) => data.points.sort((a, b) => a[0] - b[0]) },
+  });
+  await request('grade', false);
+  await request('summary');
+  assert.deepEqual(replies[0].payload, { points: [[3, 1], [1, 2]] });
+  assert.deepEqual(replies[1].payload, replies[0].payload);
+  assert.deepEqual(replies[1].ai.summary, [[1, 2], [3, 1]]);
+  assert.deepEqual(answer, replies[0].payload);
+});
+
+for (const step of ['summary', 'image']) {
+  test('a failed ' + step + ' returns only the correlated assessment error', async () => {
+    const { register, request, replies } = assessment();
+    const fail = () => { throw new Error('unavailable'); };
+    register({
+      response: () => ({ value: 7 }),
+      board: { renderer: { dumpToDataURI: fail } },
+      ai: { summary: step === 'summary' ? async () => fail() : 'partial', render: true },
+    });
+    await request('request-1');
+    assert.deepEqual(replies, [{
+      protocol: 'jsxgraph-quarto-assessment', version: 1, type: 'response',
+      assessmentId: 'a1', requestId: 'request-1', error: 'unavailable'
+    }]);
+  });
+}
+
+test('a canvas failure after the image loads still completes the request', async () => {
+  const { context, register, request, replies } = assessment();
+  let loaded;
+  context.Image = class { set src(value) { loaded = this.onload; } };
+  context.document.createElement = () => ({
+    getContext() { throw new Error('canvas unavailable'); },
+  });
+  register({
+    response: () => 1, ai: { render: true },
+    board: { renderer: { dumpToDataURI: () => 'data:image/svg+xml,...' } },
+  });
+  const pending = request('image');
+  await new Promise(setImmediate);
+  loaded();
+  await pending;
+  assert.deepEqual(replies, [{
+    protocol: 'jsxgraph-quarto-assessment', version: 1, type: 'response',
+    assessmentId: 'a1', requestId: 'image', error: 'canvas unavailable'
+  }]);
+});
+
+test('a summary that cannot be cloned produces a correlated error', async () => {
+  const { register, request, replies } = assessment();
+  register({ response: () => 1, ai: { summary: () => ({ bad: () => 2 }) } });
+  await request('clone');
+  assert.equal(replies.length, 1);
+  assert.equal(replies[0].requestId, 'clone');
+  assert.match(replies[0].error, /clone/i);
+  assert.ok(!('payload' in replies[0]) && !('ai' in replies[0]));
+});
