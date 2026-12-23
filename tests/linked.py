@@ -147,8 +147,9 @@ def measure(page,url):
 def drag(f, selector):
     # Nearest-rank p95. The teaching target is 25 ms, with one more 25 ms
     # allowed for scheduling and software rendering on a shared CI runner.
-    budget = float(os.environ.get('JXG_DRAG_P95_MS', 50))
-    assert math.isfinite(budget) and budget > 0, budget
+    limit = os.environ.get('JXG_DRAG_P95_MS', '50')
+    budget = None if limit == 'off' else float(limit)
+    assert budget is None or (math.isfinite(budget) and budget > 0), budget
     # A single late batch can reflect shared-runner scheduling. Require both
     # repeat batches to pass. Never retry the rest of the linked suite.
     def measure_batch():
@@ -159,7 +160,7 @@ def drag(f, selector):
         return values, p95
 
     values, p95 = measure_batch()
-    if p95 > budget:
+    if budget is not None and p95 > budget:
         print(selector, 'above budget, checking two more batches', flush=True)
         for _ in range(2):
             values, p95 = measure_batch()

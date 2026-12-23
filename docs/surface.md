@@ -302,6 +302,7 @@ with SwiftShader. The test prints median and p95 frame intervals. If p95 exceeds
 50 ms, it measures the same drag twice more to check for scheduling delays
 on shared runners. Both repeats must meet the limit. Set
 `JXG_DRAG_P95_MS=25` for the strict 25 ms target on an idle machine.
+The linked CI job uses `JXG_DRAG_P95_MS=off` to check all drag samples without a timing threshold.
 
 The test checks that frames with an explicit assessment id load at once and
 lazy frames only near the viewport,

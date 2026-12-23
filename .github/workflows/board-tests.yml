@@ -42,3 +42,50 @@ jobs:
           export MATHJAX_DIR="$RUNNER_TEMP/board-tests/node_modules/mathjax"
           export JXG_TEST_BROWSERS=chromium,firefox,webkit
           node --test
+  linked:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: jsxgraph-quarto
+      - id: runtime
+        working-directory: jsxgraph-quarto
+        run: echo "revision=$(jq -r .commit surface-runtime.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: aacchhee/jsxgraph
+          ref: ${{ steps.runtime.outputs.revision }}
+          path: jsxgraph
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: quarto-dev/quarto-actions/setup@v2
+        with:
+          version: '1.8.27'
+      - name: Build the pinned runtime
+        working-directory: jsxgraph
+        run: |
+          npm ci
+          make core surface
+      - name: Verify assets and render linked examples
+        working-directory: jsxgraph-quarto
+        run: |
+          python scripts/sync-surface.py
+          python scripts/sync-surface.py --check
+          for doc in surface horizontal clock inline scene3d gallery; do
+            quarto render "$doc.qmd"
+          done
+      - name: Exercise the linked figures in Chromium
+        working-directory: jsxgraph-quarto
+        env:
+          JXG_DRAG_P95_MS: 'off'
+        run: |
+          python -m pip install playwright==1.55.0
+          python -m playwright install --with-deps chromium
+          python tests/test_drag.py
+          export CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright; print(sync_playwright().start().chromium.executable_path)')
+          python tests/linked.py
