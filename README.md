@@ -6,14 +6,14 @@
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 [![GitHub Release](https://img.shields.io/github/v/release/jsxgraph/jsxgraph-quarto)](https://github.com/jsxgraph/jsxgraph-quarto/releases)
 
-> Render interactive JSXGraph boards in Quarto documents and export static SVG for PDF/Word outputs.
+> Render interactive JSXGraph boards in Quarto documents and export static images for print, Word, PowerPoint and Typst.
 
 ---
 
 ## Features
 
 - Interactive **JSXGraph boards** for `html` and `revealjs`.
-- **Static SVG export** for `pdf` and `docx`.
+- **Static export** as SVG for HTML, PDF for LaTeX and PNG for Word, PowerPoint and Typst.
 - Full control over `<iframe>` layout, style, and source code display.
 - A generic JSON assessment bridge for exercise and LMS integrations.
 - A reusable free-placement editor for simple undirected graphs.
@@ -44,21 +44,21 @@ quarto add jsxgraph/jsxgraph-quarto
 
 ---
 
-### 1b. Prerequisites for SVG Export
+### 1b. Prerequisites for Static Export
 
-To export JSXGraph boards as SVG (for HTML, PDF, or Word outputs), the following prerequisites and setup steps are required:
+Static export runs the board in a headless browser using Node.js.
 
 ---
 
 #### 1. Install Node.js
 
-Make sure [Node.js](https://nodejs.org/) is installed on your system. This is required to run the npm packages needed for SVG export.
+Make sure [Node.js](https://nodejs.org/) is installed on your system. This is required to run the npm packages needed for static export.
 
 ---
 
-#### 2. DOM Generator Options for SVG Export
+#### 2. DOM Generator Options for Static Export
 
-JSXGraph Extention supports different DOM generators to render SVGs. You can choose from `chrome`, `jsdom`, or `playwright`. The table below shows the required npm packages and setup for each option:
+JSXGraph Extention supports different DOM generators to render static images. You can choose from `chrome`, `jsdom`, or `playwright`. The table below shows the required npm packages and setup for each option:
 
 | Generator    | npm / Setup Steps                                                                                                                            | Notes                                                                                                   |
 |-------------|-----------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
@@ -68,7 +68,7 @@ JSXGraph Extention supports different DOM generators to render SVGs. You can cho
 
 **Note**
 
-These steps are only required for SVG export. For interactive HTML or revealjs outputs, no additional installation is needed.
+These steps are only required for static export. For interactive HTML or revealjs outputs, no additional installation is needed.
 
 ### 2. Enable the Extension
 
@@ -307,9 +307,12 @@ Check out a working example: [example.qmd](example.qmd).
 
 ## Notes
 
-- **SVG export** works for `pdf` and `docx`.  
+- **Static image formats.** HTML with `out=svg` uses SVG. LaTeX and PDF use
+  a PDF of each board. Word (`docx`), PowerPoint (`pptx`) and Typst use PNG
+  captures of the board so point names, text and typeset formulas appear
+  even in readers that ignore HTML inside SVG. These captures are raster images.
 - **Progress of the static export.** A board that is exported statically
-  (`out=svg`, and every board in `pdf` and `docx` output) starts Node.js and a
+  (`out=svg` and boards in the non-HTML formats above) starts Node.js and a
   browser of its own, which takes a few seconds per board. The filter therefore
   reports each such board on the console:
 

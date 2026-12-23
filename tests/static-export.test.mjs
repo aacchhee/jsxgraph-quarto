@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { loadPlaywright } from './support/browser.mjs';
 import { documentWithBoard, missing, project, render } from './support/static.mjs';
 
 for (const [name, source, diagnostic] of [
@@ -46,5 +47,55 @@ for (const [format, output, suffix] of [['html', 'board.html', '.svg'], ['latex'
     } else {
       assert.equal(image.subarray(0, 5).toString(), '%PDF-');
     }
+  });
+}
+
+// The two colours occur only in the HTML labels. Inspect painted pixels so a
+// successful screenshot of an empty board cannot make this test pass.
+const labels = `
+board.create('point', [0, 1], {
+  name: 'Marker', fillColor: 'black', strokeColor: 'black',
+  label: { strokeColor: '#ff0000', fontSize: 20 }
+});
+board.create('text', [-3, -1, 'Free text'], {strokeColor: '#0000ff', fontSize: 20});
+`;
+
+for (const format of ['docx', 'pptx', 'typst']) {
+  test(format + ' paints the point name and free text', { skip: missing }, async t => {
+    const dir = project(t, { 'board.qmd': documentWithBoard(labels) });
+    const { status, log } = await render(dir, 'board.qmd', format);
+    assert.equal(status, 0, log);
+    const folder = join(dir, '.temp_jsxgraph');
+    const file = readdirSync(folder).find(name => /\.(png|svg)$/.test(name));
+    let image = readFileSync(join(folder, file));
+    const svg = file.endsWith('.svg');
+    if (svg) {
+      // Model readers that render only the SVG part of the image.
+      image = Buffer.from(image.toString().replace(/<foreignObject\b[^]*?<\/foreignObject>/g, ''));
+    }
+    const src = 'data:image/' + (svg ? 'svg+xml' : 'png') + ';base64,' + image.toString('base64');
+    const { chromium } = await loadPlaywright();
+    const browser = await chromium.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    const colours = await page.evaluate(async src => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const { data } = ctx.getImageData(0, 0, img.width, img.height);
+      let red = 0, blue = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] - data[i + 2] > 128) red++;
+        if (data[i + 2] - data[i] > 128) blue++;
+      }
+      return { red, blue };
+    }, src);
+    assert.ok(colours.red > 20, 'missing point name');
+    assert.ok(colours.blue > 20, 'missing free text');
   });
 }
