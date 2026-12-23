@@ -86,6 +86,16 @@ local function uuid()
     end)
 end
 
+-- Different documents can export into the same .temp_jsxgraph directory
+-- with identical random seeds. Give each document and format its own IDs.
+local function staticBoardId(boardKey)
+    local input = quarto.doc.input_file or PANDOC_STATE.output_file or ""
+    local project = quarto.project and quarto.project.directory
+    local document = project and pandoc.path.make_relative(input, project) or pandoc.path.filename(input)
+    local key = table.concat({document:gsub("\\", "/"), FORMAT, boardKey}, "\0")
+    return "JXG" .. pandoc.utils.sha1(key)
+end
+
 -- Parse number
 local function parseNumber(s)
     if not s or s == "" then return nil end
@@ -296,7 +306,10 @@ local function renderJsxgraph(globalOptions)
 
         -- Dimensions
         options.width, options.height = calculateDimensions(options.width, options.height, options.aspect_ratio)
+        local out = 'svg'
+        if quarto.doc.is_format("html") then out = options.out end
         local id = uuid()
+        if out == 'svg' then id = staticBoardId(id) end
         options.uuid = id
         svg_counter = svg_counter + 1
 
@@ -304,8 +317,6 @@ local function renderJsxgraph(globalOptions)
         local jsxgraph = content.text
         jsxgraph = jsxgraph:gsub("initBoard%(%s*BOARDID%s*,", 'initBoard("jxg_box",')
         jsxgraph = jsxgraph:gsub([[initBoard%s*%(%s*(['"])[^'"]*%1%s*,]], 'initBoard("' .. id .. '",')
-        local out = 'svg'
-        if quarto.doc.is_format("html") then out = options.out end
         if isNonemptyString(options.echo) then options.echo = options.echo=="true" end
         local src_extra, src_extra_js = resolveSrcExtra(options)
 

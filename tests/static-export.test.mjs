@@ -114,3 +114,28 @@ test('the static SVG uses the styled border colour and dashes', { skip: missing 
   assert.match(border, /stroke-dasharray="[^"]+"/);
   assert.match(border, /rx="20"/);
 });
+
+function referencedBoards(dir, doc) {
+  const html = readFileSync(join(dir, doc + '.html'), 'utf8');
+  return [...html.matchAll(/<img\b[^>]*\bsrc="([^"]+\.svg)"/g)].map(match => match[1]);
+}
+
+test('parallel documents keep their own board pictures', { skip: missing }, async t => {
+  const names = ['North', 'South', 'East', 'West'];
+  const files = Object.fromEntries(names.map(name => [
+    name + '.qmd', documentWithBoard(`board.create('text', [-2, 1, '${name}']);`)
+  ]));
+  const dir = project(t, files);
+  const results = await Promise.all(names.map(name => render(dir, name + '.qmd')));
+  for (const { status, log } of results) assert.equal(status, 0, log);
+
+  // Read only after all writers finish so we also catch a later overwrite.
+  const paths = names.map(name => {
+    const images = referencedBoards(dir, name);
+    assert.equal(images.length, 1);
+    const svg = readFileSync(join(dir, images[0]), 'utf8');
+    assert.ok(svg.includes(name), name + ' references another document’s board');
+    return images[0];
+  });
+  assert.equal(new Set(paths).size, names.length);
+});
