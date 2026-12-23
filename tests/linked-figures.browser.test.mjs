@@ -44,3 +44,22 @@ check('a deck sees the plain anchor and the figure receives the shared state', a
   assert.deepEqual(await page.evaluate(() => [slide, fig.share.initial]), ['#/two', 'abc']);
   await page.waitForFunction(() => location.hash === '#/two&sx.fig=abc');
 });
+
+check('eager frames start with a width before the first resize delivery', async (page, open) => {
+  await page.addInitScript(() => {
+    window.ResizeObserver = class { observe() {} disconnect() {} };
+  });
+  await open({ mode: 'eager', before: '<div style="height:4000px"></div>' });
+  await page.waitForFunction(() => fig.dataset.loaded === '');
+});
+
+for (const mode of ['eager', 'lazy']) {
+  check('hidden ' + mode + ' frames wait for layout', async (page, open) => {
+    await open({ mode, style: 'display:none' });
+    if (mode === 'eager') await page.waitForFunction(() => !!fig.srcdoc);
+    else assert.equal(await page.locator('#fig').getAttribute('srcdoc'), null);
+    assert.equal(await page.locator('#fig').getAttribute('data-loaded'), null);
+    await page.locator('#fig').evaluate(el => el.style.display = 'block');
+    await page.waitForFunction(() => fig.dataset.loaded === '');
+  });
+}

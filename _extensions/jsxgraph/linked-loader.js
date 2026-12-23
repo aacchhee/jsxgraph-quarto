@@ -262,8 +262,8 @@
                 ${budget && cfg.module === 'surface' ? `(${frameBudget})(cfg.id);` : ''}
                 const lesson=document.getElementById('lesson');
                 let figure;
-                const observer=new ResizeObserver(()=>{
-                    if(!document.body.clientWidth)return;
+                function layout(){
+                    if(!document.body?.clientWidth)return;
                     if(!figure){
                         try {
                             start();
@@ -275,8 +275,10 @@
                         }
                     }
                     parent.postMessage({type:'jsxgraph-linked-size',height:document.body.offsetHeight+8},'*');
-                });
+                }
+                const observer=new ResizeObserver(layout);
                 observer.observe(document.body);
+                if(cfg.mode==='eager')layout();
                 function start(){
                 figure=(cfg.module==='time'?mountTimeLesson:mountSurfaceLesson)(lesson,cfg.scene,cfg.lessonAttrs);
                 const description=document.getElementById('jsxgraph-description');
