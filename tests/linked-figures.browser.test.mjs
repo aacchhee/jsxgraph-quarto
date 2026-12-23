@@ -63,3 +63,8 @@ for (const mode of ['eager', 'lazy']) {
     await page.waitForFunction(() => fig.dataset.loaded === '');
   });
 }
+
+check('a loader embedded without its assets explains the failure', async (page, open) => {
+  await open({ script: 'data:text/javascript;base64,' + Buffer.from(loader).toString('base64') });
+  assert.match(await page.locator('[role=alert]').innerText(), /could not load/);
+});

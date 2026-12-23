@@ -2,7 +2,8 @@
 // Knows no scene names: linked.lua writes everything a scene needs into its cfg
 // (module, lang, messages, mode), read from scenes.json at render time.
 (() => {
-    const base = new URL('.', document.currentScript.src);
+    const source = document.currentScript.src;
+    const base = source && !source.startsWith('data:') ? new URL('.', source) : null;
     const english = {
         loadError: 'The figure could not load its local files. Reload the page to try again.',
         displayError: 'Cannot display this figure. ',
@@ -116,6 +117,7 @@
     }
     const blob = (name) =>
         memo(name, async () => {
+            if (!base) throw Error('Linked figures need a separate dependency directory.');
             const response = await fetch(new URL(name, base));
             if (!response.ok) throw Error('Cannot load ' + name);
             return response.blob();

@@ -1,5 +1,8 @@
 # Linked JSXGraph lessons
 
+Linked figures require their dependency directory. Leave `embed-resources: false`
+and distribute the generated files alongside the HTML page.
+
 Use two sibling checkouts named jsxgraph and jsxgraph-quarto. The scene filter
 takes its runtime from the standard source build at the full revision in
 [surface-runtime.json](../surface-runtime.json). That file pins the commit and
