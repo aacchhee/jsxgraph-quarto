@@ -233,8 +233,6 @@ local function render(dir, opt, id, bridge, scenes)
     -- Bundles built by `make surface` in ../jsxgraph, staged by scripts/sync-surface.py.
     -- Inline scenes reuse these resources through the loader (blob: URLs), so there is one copy.
     local files = {'linked/jsxgraphcore.js', 'linked/jsxgraph.css', 'linked/explorer.css', 'linked/scenes.json'}
-    if scenes and scenes.time then table.insert(files, 'linked/jsxgraph-time.js') end
-    if scenes and scenes.surface then table.insert(files, 'linked/jsxgraph-surface.js') end
     local resources = {}
     for _, file in ipairs(files) do
         table.insert(resources, pandoc.path.join({dir, 'resources', file}))
@@ -242,6 +240,15 @@ local function render(dir, opt, id, bridge, scenes)
     local loader = pandoc.path.join({dir, 'linked-loader.js'})
     local hashes = {digest(loader)}
     for _, path in ipairs(resources) do table.insert(hashes, digest(path)) end
+    -- A website shares one dependency directory across pages. Hash the whole
+    -- release in a fixed order, but copy only the modules used on this page.
+    local modules = {}
+    for _, preset in pairs(data(dir).scenes) do modules[preset.module] = true end
+    for _, name in ipairs({'time', 'surface'}) do
+        local path = pandoc.path.join({dir, 'resources', 'linked', 'jsxgraph-' .. name .. '.js'})
+        if modules[name] then table.insert(hashes, digest(path)) end
+        if scenes and scenes[name] then table.insert(resources, path) end
+    end
     local version = pandoc.utils.sha1(table.concat(hashes))
     quarto.doc.add_html_dependency({
         name='jsxgraph-linked', version=version, scripts={loader},

@@ -21,3 +21,25 @@ test('a change in a scene asset changes the dependency URL', { skip: !quarto }, 
   }
   assert.notEqual(url('// first'), url('// second'));
 });
+
+test('surface and time pages share one version for the same staged runtime', { skip: !quarto }, t => {
+  function version(scene, time = '// time') {
+    const dir = '_extensions/jsxgraph/resources/linked/';
+    const files = {
+      'index.qmd': `---\nfilters: [jsxgraph]\n---\n\n~~~{.jsxgraph scene="${scene}" fallback="Figure"}\n~~~\n`,
+      [dir + 'scenes.json']: '{"scenes":{"planes":{"module":"surface"},"clock":{"module":"time"}}}',
+      [dir + 'jsxgraphcore.js']: '// core',
+      [dir + 'jsxgraph-time.js']: time,
+      [dir + 'jsxgraph-surface.js']: '// surface',
+      [dir + 'explorer.css']: '/* explorer */',
+      [dir + 'jsxgraph.css']: '/* core */'
+    };
+    const result = renderProject({ quarto, files, doc: 'index.qmd' });
+    t.after(() => cleanup(result.dir));
+    assert.equal(result.status, 0, result.stderr);
+    return result.html.match(/jsxgraph-linked-([^/"]+)\/linked-loader\.js/)[1];
+  }
+  const surface = version('planes');
+  assert.equal(version('clock'), surface);
+  assert.notEqual(version('planes', '// revised time'), surface);
+});
