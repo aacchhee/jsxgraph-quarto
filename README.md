@@ -310,7 +310,9 @@ Check out a working example: [example.qmd](example.qmd).
 - **Static image formats.** HTML with `out=svg` uses SVG. LaTeX and PDF use
   a PDF of each board. Word (`docx`), PowerPoint (`pptx`) and Typst use PNG
   captures of the board so point names, text and typeset formulas appear
-  even in readers that ignore HTML inside SVG. These captures are raster images.
+  even in readers that ignore HTML inside SVG. The browser captures three
+  pixels per CSS pixel on each axis. The PNG records 288 dpi so readers can
+  preserve the board’s physical size and fit wide boards to the page.
   For SVG, use one uniform border. The frame uses the computed border colour,
   width and radius and supports solid, dashed and dotted lines.
 - **Static files.** Each board writes a script and an image in `.temp_jsxgraph`.

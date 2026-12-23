@@ -345,7 +345,8 @@ local function renderJsxgraph(globalOptions)
                 launch = 'chromium.launch({ headless: true })'
                 new_page = [[
     let context = await browser.newContext({
-        viewport: { width: parseInt(width), height: parseInt(height) }
+        viewport: { width: parseInt(width), height: parseInt(height) },
+        deviceScaleFactor: imageFilename.endsWith('.png') ? 3 : 1
     });
     const page = await context.newPage();
 ]]
@@ -370,7 +371,10 @@ local function renderJsxgraph(globalOptions)
     })]]
                 new_page = [[
     const page = await browser.newPage();
-    await page.setViewport({width: parseInt(width), height: parseInt(height)});
+    await page.setViewport({
+        width: parseInt(width), height: parseInt(height),
+        deviceScaleFactor: imageFilename.endsWith('.png') ? 3 : 1
+    });
 ]]
                 pdfexport = [[
         await page.setViewport({ width: Math.ceil(pdfWidthPx), height: Math.ceil(pdfHeightPx) });
@@ -509,7 +513,8 @@ async function exportBoard(browser) {
     if (capture) {
         await page.evaluate(async () => { await document.fonts.ready; });
         const container = await page.$('#' + uuid);
-        await container.screenshot({ path: imageFilename, omitBackground: true });
+        const png = await container.screenshot({ omitBackground: true });
+        fs.writeFileSync(imageFilename, withResolution(png, 3 * 96));
         return;
     }
 
@@ -550,6 +555,24 @@ async function exportBoard(browser) {
             backgroundColor: "none"
         });
     }
+}
+
+// Store the resolution (dots per inch) in a PNG, so that readers show it in the size of the board.
+function withResolution(png, dpi) {
+    const chunk = Buffer.alloc(21);
+    chunk.writeUInt32BE(9, 0);
+    chunk.write('pHYs', 4, 'latin1');
+    chunk.writeUInt32BE(Math.round(dpi / 0.0254), 8);
+    chunk.writeUInt32BE(Math.round(dpi / 0.0254), 12);
+    chunk[16] = 1;
+    let crc = ~0;
+    for (const byte of chunk.subarray(4, 17)) {
+        crc ^= byte;
+        for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (crc & 1 ? 0xEDB88320 : 0);
+    }
+    chunk.writeUInt32BE(~crc >>> 0, 17);
+    // Directly behind the signature and the IHDR chunk.
+    return Buffer.concat([png.subarray(0, 33), chunk, png.subarray(33)]);
 }
 
 main().catch(error => {
