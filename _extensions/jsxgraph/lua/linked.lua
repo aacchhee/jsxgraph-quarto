@@ -9,6 +9,18 @@ local default_dir = pandoc.path.directory(here)
 local vocabulary = {'x', 'y', 'a', 's', 't', 'c', 'angle', 'expression', 'overlays', 'spec'}
 local modes = {eager = true, lazy = true, inline = true}
 
+-- A page can share a browser cache with another release. Version the entire
+-- dependency directory, including the loader, once per set of files.
+local digests = {}
+local function digest(path)
+    if not digests[path] then
+        local file = assert(io.open(path, 'rb'))
+        digests[path] = pandoc.utils.sha1(file:read('a'))
+        file:close()
+    end
+    return digests[path]
+end
+
 local loaded = {}
 local function data(dir)
     dir = dir or default_dir
@@ -227,8 +239,12 @@ local function render(dir, opt, id, bridge, scenes)
     for _, file in ipairs(files) do
         table.insert(resources, pandoc.path.join({dir, 'resources', file}))
     end
+    local loader = pandoc.path.join({dir, 'linked-loader.js'})
+    local hashes = {digest(loader)}
+    for _, path in ipairs(resources) do table.insert(hashes, digest(path)) end
+    local version = pandoc.utils.sha1(table.concat(hashes))
     quarto.doc.add_html_dependency({
-        name='jsxgraph-linked', version='1', scripts={pandoc.path.join({dir, 'linked-loader.js'})},
+        name='jsxgraph-linked', version=version, scripts={loader},
         resources=resources
     })
     -- Every block takes a key (so repeats count in document order); only shared blocks use it.
