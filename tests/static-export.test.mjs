@@ -139,3 +139,22 @@ test('parallel documents keep their own board pictures', { skip: missing }, asyn
   });
   assert.equal(new Set(paths).size, names.length);
 });
+
+test('unchanged static renders reuse files and produce identical HTML', { skip: missing }, async t => {
+  const source = documentWithBoard('');
+  // Identical blocks still need distinct files within a single document.
+  const dir = project(t, { 'board.qmd': source + '\n' + source.slice(source.indexOf('~~~')) });
+  async function snapshot() {
+    const { status, log } = await render(dir);
+    assert.equal(status, 0, log);
+    assert.equal(new Set(referencedBoards(dir, 'board')).size, 2);
+    return {
+      files: readdirSync(join(dir, '.temp_jsxgraph')).sort(),
+      html: readFileSync(join(dir, 'board.html'), 'utf8')
+    };
+  }
+  const first = await snapshot();
+  const second = await snapshot();
+  assert.deepEqual(second.files, first.files);
+  assert.equal(second.html, first.html);
+});

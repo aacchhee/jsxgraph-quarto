@@ -313,6 +313,10 @@ Check out a working example: [example.qmd](example.qmd).
   even in readers that ignore HTML inside SVG. These captures are raster images.
   For SVG, use one uniform border. The frame uses the computed border colour,
   width and radius and supports solid, dashed and dotted lines.
+- **Static files.** Each board writes a script and an image in `.temp_jsxgraph`.
+  Names depend on the input document, output format, board position and code.
+  Rendering an unchanged document again overwrites the same files. Different
+  documents can render in parallel in the same folder.
 - **Progress of the static export.** A board that is exported statically
   (`out=svg` and boards in the non-HTML formats above) starts Node.js and a
   browser of its own, which takes a few seconds per board. The filter therefore

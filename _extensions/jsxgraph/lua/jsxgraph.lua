@@ -4,7 +4,6 @@
 ]]
 
 local EXTENSION_NAME = "JSXGraph"
-local svg_counter = 0
 -- Progress of the static export (out=svg): count, total and start time
 local static_done, static_total, static_start = 0, 0, nil
 
@@ -86,13 +85,13 @@ local function uuid()
     end)
 end
 
--- Different documents can export into the same .temp_jsxgraph directory
--- with identical random seeds. Give each document and format its own IDs.
-local function staticBoardId(boardKey)
+-- Static files share .temp_jsxgraph. Use a project-relative path so moving a
+-- project preserves names, and an ordinal to distinguish identical blocks.
+local function staticBoardId(index, code)
     local input = quarto.doc.input_file or PANDOC_STATE.output_file or ""
     local project = quarto.project and quarto.project.directory
     local document = project and pandoc.path.make_relative(input, project) or pandoc.path.filename(input)
-    local key = table.concat({document:gsub("\\", "/"), FORMAT, boardKey}, "\0")
+    local key = table.concat({document:gsub("\\", "/"), FORMAT, index, code}, "\0")
     return "JXG" .. pandoc.utils.sha1(key)
 end
 
@@ -308,10 +307,8 @@ local function renderJsxgraph(globalOptions)
         options.width, options.height = calculateDimensions(options.width, options.height, options.aspect_ratio)
         local out = 'svg'
         if quarto.doc.is_format("html") then out = options.out end
-        local id = uuid()
-        if out == 'svg' then id = staticBoardId(id) end
+        local id = out == 'svg' and staticBoardId(static_done + 1, content.text) or uuid()
         options.uuid = id
-        svg_counter = svg_counter + 1
 
         -- JSXGraph javascript code
         local jsxgraph = content.text
