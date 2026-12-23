@@ -91,3 +91,13 @@ for (const fail of [false, true]) {
     if (!fail) assert.equal(await page.evaluate(() => window.sawAMD), false);
   });
 }
+
+check('tall figures and their controls fit in a Reveal slide', async (page, open) => {
+  await open({ before: '<div class="reveal"><div class="slides" style="height:700px"><section><h2>Title</h2>',
+    after: '</section></div></div>',
+    surface: runtime + 'window.mountSurfaceLesson = node => { node.innerHTML = "<div style=height:850px></div><button>Reset</button>"; return {}; };' });
+  await page.waitForSelector('#fig button');
+  await page.waitForFunction(() => fig.getBoundingClientRect().bottom <= document.querySelector('.slides').getBoundingClientRect().bottom);
+  assert.ok(await page.evaluate(() => fig.querySelector('button').getBoundingClientRect().bottom <=
+    document.querySelector('.slides').getBoundingClientRect().bottom));
+});

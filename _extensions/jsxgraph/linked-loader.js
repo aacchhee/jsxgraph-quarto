@@ -395,9 +395,38 @@
         }
     }
 
+    // Reveal scales the slide as a whole. Measure in slide coordinates, before
+    // its transform, and preserve the board's proportions and hit targets.
+    function fitSlide(host) {
+        const slides = host.closest?.('.reveal .slides');
+        if (!slides) return;
+        const parent = host.parentElement;
+        const resize = new ResizeObserver(() => {
+            if (!host.offsetHeight || !slides.clientHeight) return;
+            const available = slides.clientHeight - host.offsetTop - 12;
+            if (available <= 0) return;
+            if (host.tagName === 'IFRAME') {
+                // Let the embedded board reflow at the narrower width. Keep
+                // its own scrollbars available for unusually long lessons.
+                host.style.width = Math.min(parent.clientWidth, available * 1.45) + 'px';
+                host.style.maxHeight = available + 'px';
+                host.style.marginInline = 'auto';
+                return;
+            }
+            host.style.width = parent.clientWidth + 'px';
+            host.style.zoom = Math.min(1, available / host.offsetHeight);
+        });
+        resize.observe(host);
+        resize.observe(slides);
+        window.addEventListener('pagehide', event => {
+            if (!event.persisted) resize.disconnect();
+        });
+    }
+
     function initialize() {
         const frames = [...document.querySelectorAll('iframe[data-linked]')];
         const hosts = [...document.querySelectorAll('div.jsxgraph-scene[data-linked]')];
+        for (const host of [...frames, ...hosts]) fitSlide(host);
         const budget = pageBudget(frames, hosts);
         const shared = new Map();
         for (const frame of frames) {
