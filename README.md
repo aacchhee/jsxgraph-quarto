@@ -13,7 +13,7 @@
 ## Features
 
 - Interactive **JSXGraph boards** for `html` and `revealjs`.
-- **Static export** as SVG for HTML, PDF for LaTeX and PNG for Word, PowerPoint and Typst.
+- **Static export** as SVG for HTML, PDF for LaTeX and Beamer, and PNG for Word, PowerPoint and Typst.
 - Full control over `<iframe>` layout, style, and source code display.
 - A generic JSON assessment bridge for exercise and LMS integrations.
 - A reusable free-placement editor for simple undirected graphs.
@@ -307,8 +307,8 @@ Check out a working example: [example.qmd](example.qmd).
 
 ## Notes
 
-- **Static image formats.** HTML with `out=svg` uses SVG. LaTeX and PDF use
-  a PDF of each board. Word (`docx`), PowerPoint (`pptx`) and Typst use PNG
+- **Static image formats.** HTML with `out=svg` uses SVG. LaTeX, PDF and Beamer
+  use a PDF of each board. Word (`docx`), PowerPoint (`pptx`) and Typst use PNG
   captures of the board so point names, text and typeset formulas appear
   even in readers that ignore HTML inside SVG. The browser captures three
   pixels per CSS pixel on each axis. The PNG records 288 dpi so readers can

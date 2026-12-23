@@ -33,9 +33,16 @@ for (const [name, code, env, diagnostic] of [
 }
 
 // Exercise the real exporter. Exit status alone cannot detect a missing picture.
-for (const [format, output, suffix] of [['html', 'board.html', '.svg'], ['latex', 'board.tex', '.pdf']]) {
+for (const [format, output, suffix] of [
+  ['html', 'board.html', '.svg'],
+  ['latex', 'board.tex', '.pdf'],
+  ['beamer', 'board.tex', '.svg.pdf']
+]) {
   test('static ' + format + ' references a rendered board', { skip: missing }, async t => {
-    const dir = project(t, { 'board.qmd': documentWithBoard("board.create('point', [1, 1], {name: 'Marker'});") });
+    const files = { 'board.qmd': documentWithBoard("board.create('point', [1, 1], {name: 'Marker'});") };
+    // Stop at Beamer source so the test needs no LaTeX installation.
+    if (format === 'beamer') files['_quarto.yml'] = 'format:\n  beamer:\n    output-ext: tex\n';
+    const dir = project(t, files);
     const { status, log } = await render(dir, 'board.qmd', format);
     assert.equal(status, 0, log);
     const folder = join(dir, '.temp_jsxgraph');

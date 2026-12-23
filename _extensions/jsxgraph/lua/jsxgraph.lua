@@ -317,7 +317,7 @@ local function renderJsxgraph(globalOptions)
             local suffix = ".svg"
             if FORMAT == "docx" or FORMAT == "pptx" or FORMAT == "typst" then
                 suffix = ".png"
-            elseif FORMAT == "pdf" or FORMAT == "latex" then
+            elseif FORMAT == "pdf" or FORMAT == "latex" or FORMAT == "beamer" then
                 suffix = ".svg.pdf"
             end
             local image_path = joinPath(temp_dir, prefix .. "board" .. suffix)
