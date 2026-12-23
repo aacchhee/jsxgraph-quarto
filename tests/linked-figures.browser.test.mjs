@@ -78,3 +78,16 @@ for (const mode of ['inline', 'eager']) {
     assert.equal(await root.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
   });
 }
+
+for (const fail of [false, true]) {
+  check('the AMD loader is restored after ' + (fail ? 'a script error' : 'loading'), async (page, open) => {
+    await open({
+      before: `<script>window.saved = window.define = Object.assign(function(){}, { amd: {} });
+        ${fail ? "URL.createObjectURL = () => 'invalid:script'" : ''}</script>`,
+      core: 'window.sawAMD = !!window.define?.amd'
+    });
+    await page.waitForSelector(fail ? '[role=alert]' : '#fig[data-mounted]', { state: 'attached' });
+    assert.equal(await page.evaluate(() => window.define === window.saved), true);
+    if (!fail) assert.equal(await page.evaluate(() => window.sawAMD), false);
+  });
+}

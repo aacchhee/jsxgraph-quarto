@@ -324,22 +324,34 @@
                 style.textContent = sheet;
                 document.head.append(style);
             }
-            const loads = js.map((bytes, i) => {
-                const script = document.createElement('script');
-                script.async = false;
-                script.src = URL.createObjectURL(bytes.slice(0, bytes.size, 'text/javascript'));
-                script.dataset.jsxgraphRuntime = scripts[i];
-                const loaded = new Promise((resolve, reject) => {
-                    script.onload = () => {
-                        URL.revokeObjectURL(script.src);
-                        resolve();
-                    };
-                    script.onerror = () => reject(Error('Cannot run ' + scripts[i]));
+            // UMD bundles must install browser globals even on pages using RequireJS.
+            const define = window.define;
+            if (define?.amd) window.define = undefined;
+            try {
+                const loads = js.map((bytes, i) => {
+                    const script = document.createElement('script');
+                    script.async = false;
+                    script.src = URL.createObjectURL(bytes.slice(0, bytes.size, 'text/javascript'));
+                    script.dataset.jsxgraphRuntime = scripts[i];
+                    const loaded = new Promise((resolve, reject) => {
+                        script.onload = () => {
+                            URL.revokeObjectURL(script.src);
+                            resolve();
+                        };
+                        script.onerror = () => {
+                            URL.revokeObjectURL(script.src);
+                            reject(Error('Cannot run ' + scripts[i]));
+                        };
+                    });
+                    document.head.append(script);
+                    return loaded;
                 });
-                document.head.append(script);
-                return loaded;
-            });
-            await Promise.all(loads);
+                const results = await Promise.allSettled(loads);
+                const failed = results.find(result => result.status === 'rejected');
+                if (failed) throw failed.reason;
+            } finally {
+                if (define?.amd) window.define = define;
+            }
         })();
         return runtime;
     }
