@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadPlaywright } from './support/browser.mjs';
+
+const pw = await loadPlaywright();
+const loader = readFileSync(new URL('../_extensions/jsxgraph/linked-loader.js', import.meta.url), 'utf8');
+const runtime = `
+window.mountSurfaceLesson = () => ({ shareState() {}, destroy() {} });
+window.SurfaceShare = { decode: s => s, attach: (figure, opts) => opts };
+`;
+
+// Exercise the parent loader and sandbox in Chromium independently of the staged bundles.
+function check(name, run) {
+  test(name, { skip: !pw && 'Playwright unavailable' }, async t => {
+    const browser = await pw.chromium.launch(process.env.CHROMIUM_EXECUTABLE ?
+      { executablePath: process.env.CHROMIUM_EXECUTABLE } : {});
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
+    const open = async ({ hash = '', before = '', after = '', mode = 'inline', script = '/loader.js',
+      surface = runtime, core = '', style = '' } = {}) => {
+      const cfg = { mode, id: 'fig', share: { key: 'fig' }, module: 'surface', scene: 'planes' };
+      const tag = mode === 'inline' ? 'div' : 'iframe';
+      const html = `<!doctype html><script src="${script}"></script><body>${before}
+        <${tag} class="jsxgraph-scene" style="${style}" id="fig" data-linked='${JSON.stringify(cfg)}'
+          data-bridge="" data-description="desc" aria-describedby="desc"></${tag}>
+        <p id="desc" hidden>A diagram of two planes</p>${after}`;
+      await page.route('https://test.local/**', route => {
+        const path = new URL(route.request().url()).pathname;
+        const body = { '/loader.js': loader, '/jsxgraphcore.js': core, '/jsxgraph-surface.js': surface }[path];
+        return route.fulfill(path === '/' ? { contentType: 'text/html', body: html }
+          : { contentType: path.endsWith('.js') ? 'text/javascript' : 'text/css', body: body ?? '' });
+      });
+      await page.goto('https://test.local/' + hash);
+    };
+    await run(page, open);
+  });
+}
+
+check('a deck sees the plain anchor and the figure receives the shared state', async (page, open) => {
+  await open({ hash: '#/two&sx.fig=abc', before: '<script>window.slide = location.hash</script>' });
+  await page.waitForSelector('#fig[data-mounted]', { state: 'attached' });
+  assert.deepEqual(await page.evaluate(() => [slide, fig.share.initial]), ['#/two', 'abc']);
+  await page.waitForFunction(() => location.hash === '#/two&sx.fig=abc');
+});

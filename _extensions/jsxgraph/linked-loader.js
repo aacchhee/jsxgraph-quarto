@@ -18,9 +18,37 @@
         if (hash.length > MAX_HASH) return null;
         return hash ? hash.split('&') : [];
     };
+    // Reveal and native fragment navigation need an exact id. Keep the entries
+    // available to early mounts while the browser resolves the anchor.
+    let pending = [];
+    function exposeAnchor() {
+        const parts = hashParts() ?? [];
+        const shared = parts.filter(part => /^sx\.[a-z0-9-]+=[\w-]+$/.test(part));
+        if (!shared.length || shared.length === parts.length) return;
+        pending = shared;
+        const anchor = parts.filter(part => !shared.includes(part)).join('&');
+        history.replaceState(history.state, '', '#' + anchor);
+        const restore = () => {
+            if (pending !== shared) return;
+            pending = [];
+            for (const part of shared) {
+                const [key, payload] = part.slice(3).split('=');
+                if (!readEntry(key)) writeEntry(key, payload);
+            }
+        };
+        const ready = () => {
+            if (window.Reveal?.isReady && !Reveal.isReady()) Reveal.on('ready', restore);
+            else requestAnimationFrame(restore);
+        };
+        if (document.readyState === 'complete') ready();
+        else window.addEventListener('load', ready, { once: true });
+    }
+    exposeAnchor();
+    window.addEventListener('hashchange', exposeAnchor);
+
     function readEntry(key) {
         const head = 'sx.' + key + '=',
-            part = hashParts()?.find((p) => p.startsWith(head)),
+            part = [...(hashParts() ?? []), ...pending].find((p) => p.startsWith(head)),
             payload = part?.slice(head.length);
         return payload && PAYLOAD.test(payload) ? payload : null;
     }
