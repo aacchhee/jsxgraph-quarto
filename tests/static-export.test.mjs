@@ -99,3 +99,18 @@ for (const format of ['docx', 'pptx', 'typst']) {
     assert.ok(colours.blue > 20, 'missing free text');
   });
 }
+
+test('the static SVG uses the styled border colour and dashes', { skip: missing }, async t => {
+  const source = documentWithBoard('').replace('height="240"',
+    'height="240" style="border: 5px dashed red; border-radius: 20px"');
+  const dir = project(t, { 'board.qmd': source });
+  const { status, log } = await render(dir);
+  assert.equal(status, 0, log);
+  const folder = join(dir, '.temp_jsxgraph');
+  const file = readdirSync(folder).find(name => name.endsWith('.svg'));
+  const svg = readFileSync(join(folder, file), 'utf8');
+  const border = svg.match(/<rect\b[^>]*stroke-width="5"[^>]*>/)?.[0];
+  assert.match(border, /stroke="rgb\(255, 0, 0\)"/);
+  assert.match(border, /stroke-dasharray="[^"]+"/);
+  assert.match(border, /rx="20"/);
+});

@@ -527,7 +527,9 @@ async function exportBoard(browser) {
             const data = board.renderer.dumpToDataURI(false).split(',')[1];
             return {
                 innerContent: decodeURIComponent(escape(window.atob(data))),
-                borderWidth: parseFloat(style.borderWidth),
+                borderColor: style.borderTopColor,
+                borderStyle: style.borderTopStyle,
+                borderWidth: parseFloat(style.borderTopWidth),
                 borderRadius: parseFloat(style.borderRadius)
             };
         }, uuid);
@@ -587,6 +589,8 @@ function createSvg({
        unit,            // "px", "em", "rem", "cm", "mm", "in", "pt"
        svgFilename,
        backgroundColor,
+       borderColor,
+       borderStyle,
        borderWidth,     // in px
        borderRadius,    // in px
        padding = 0      // in px
@@ -601,6 +605,14 @@ function createSvg({
 
     const svgWidthPx = wNum * factor + 2 * bw + 2 * p;
     const svgHeightPx = hNum * factor + 2 * bw + 2 * p;
+
+    // The SVG frame is a single stroke around the rounded rectangle.
+    let dash = '';
+    if (borderStyle === 'dashed') {
+        dash = ` stroke-dasharray="${3 * bw} ${3 * bw}"`;
+    } else if (borderStyle === 'dotted') {
+        dash = ` stroke-linecap="round" stroke-dasharray="0 ${2 * bw}"`;
+    }
 
     const svgContent = `
 <svg
@@ -649,8 +661,8 @@ function createSvg({
         rx="${br}"
         ry="${br}"
         fill="none"
-        stroke="#000000"
-        stroke-width="${bw}"
+        stroke="${borderColor}"
+        stroke-width="${bw}"${dash}
     />
 </svg>
 `;
