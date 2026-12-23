@@ -39,8 +39,8 @@ quarto add jsxgraph/jsxgraph-quarto
 **Manually**
 
 1. Create `_extensions/jsxgraph` in your project folder.
-2. Copy `_extension.yml`, `graph-editor.js`, `linked-loader.js`, `LICENSE`, and the
-   `lua` and `resources` folders into `_extensions/jsxgraph`. For scene blocks,
+2. Copy `_extension.yml`, `upstream-runtime.json`, `graph-editor.js`, `linked-loader.js`,
+   `LICENSE`, and the `lua` and `resources` folders into `_extensions/jsxgraph`. For scene blocks,
    [stage the pinned runtime](docs/surface.md) before copying.
 
 ---

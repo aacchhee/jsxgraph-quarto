@@ -11,7 +11,7 @@ test('manual installation covers both loaders and the SVG settings match the Lua
   const readme = read('README.md');
   const lua = read('_extensions/jsxgraph/lua/jsxgraph.lua');
   const manual = readme.split('**Manually**')[1].split('---')[0];
-  for (const file of readdirSync(extensionDir).filter(f => f.endsWith('.js')))
+  for (const file of readdirSync(extensionDir).filter(f => f.endsWith('.js') || f === 'upstream-runtime.json'))
     assert.ok(manual.includes(file), 'manual installation omits ' + file);
   const style = lua.match(/\n        style = '([^']+)'/)[1];
   assert.ok(readme.split('| `style`')[1].split('\n')[0].includes(style));
