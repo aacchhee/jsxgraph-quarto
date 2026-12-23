@@ -1,8 +1,8 @@
 {
   "repository": "aacchhee/jsxgraph",
-  "commit": "e59271e08232559d67ec111117a11dc85b478025",
+  "commit": "1f187ac6ceee1ee15d54c056517ce27c8bccfef8",
   "sha256": {
-    "jsxgraphcore.js": "35349c6545a8f2b18dbae20ced15ce064ef7b4bee8ace9d60654171bcc199876",
+    "jsxgraphcore.js": "158e7438da52877e7709e1a826e32f00eb6717307bcbaa3afe7322d35ff0392f",
     "jsxgraph.css": "03899cf509a058c131b898f3ffaf01e99f26bd91c681515647c76ded470562ee",
     "jsxgraph-surface.js": "b4a8d8ae63d189971fb7e69a85b2e3b532c430909e2a2ea927a9ca6ba4951eda",
     "jsxgraph-time.js": "59618cfb5899a49e71e8860c3e55982c9a98352ebfb52c00e917197bb0f592ef"
