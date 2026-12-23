@@ -107,3 +107,19 @@ test('sandbox startup reserves no slots and accepts only the parent’s 0 or 1 f
   assert.equal(budget.max, 0);
   assert.deepEqual(replies.map(m => [m.type, m.id]), [['jsxgraph-gl-released', frame.id]]);
 });
+
+test('a disk page explains local file restrictions and suggests preview', async () => {
+  const host = { dataset: { linked: '{"mode":"eager"}' }, before(node) { this.message = node.textContent; } };
+  const location = new URL('file:///lesson.html');
+  const ctx = {
+    location, URL, console: { error() {} }, addEventListener() {},
+    document: { currentScript: { src: 'file:///libs/linked-loader.js' }, head: { append() {} },
+      createElement: () => ({ setAttribute() {} }),
+      querySelectorAll: selector => selector.startsWith('iframe') ? [host] : [] },
+    fetch: () => Promise.reject(Error('Blocked local request'))
+  };
+  ctx.window = ctx;
+  vm.runInNewContext(loader, ctx);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(host.message, /local files.*quarto preview/i);
+});

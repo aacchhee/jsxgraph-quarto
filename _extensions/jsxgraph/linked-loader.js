@@ -8,7 +8,14 @@
         loadError: 'The figure could not load its local files. Reload the page to try again.',
         displayError: 'Cannot display this figure. ',
     };
-    const text = (cfg, key) => cfg.messages?.[key] ?? english[key];
+    function text(cfg, key) {
+        if (key === 'loadError' && location.protocol === 'file:') {
+            return cfg.lang === 'nb'
+                ? 'Nettleseren blokkerer lokale filer. Åpne siden med quarto preview.'
+                : 'The browser blocks access to local files. Open the page with quarto preview.';
+        }
+        return cfg.messages?.[key] ?? english[key];
+    }
 
     // Shareable links (FEATURES §4.4): entries sx.<key>=<payload> of this page's hash. The loader
     // only moves payloads that match PAYLOAD; the plugin decodes and validates them field by field.
