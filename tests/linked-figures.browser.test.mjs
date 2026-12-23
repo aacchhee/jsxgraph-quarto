@@ -84,7 +84,7 @@ for (const fail of [false, true]) {
     await open({
       before: `<script>window.saved = window.define = Object.assign(function(){}, { amd: {} });
         ${fail ? "URL.createObjectURL = () => 'invalid:script'" : ''}</script>`,
-      core: 'window.sawAMD = !!window.define?.amd'
+      core: 'window.sawAMD = typeof define === "function" && !!define.amd'
     });
     await page.waitForSelector(fail ? '[role=alert]' : '#fig[data-mounted]', { state: 'attached' });
     assert.equal(await page.evaluate(() => window.define === window.saved), true);
@@ -107,4 +107,22 @@ check('failed figures show the authored description beside the error', async (pa
   await page.waitForSelector('[role=alert]');
   assert.ok(await page.locator('#desc').isVisible());
   assert.ok(await page.locator('#fig').isHidden());
+});
+
+check('AMD modules arriving while inline scripts load still register', async (page, open) => {
+  await open({ before: `<script>
+    window.modules = [];
+    window.define = Object.assign(name => modules.push(name), { amd: {} });
+    const append = document.head.append.bind(document.head);
+    document.head.append = function (node) {
+      if (node.dataset.jsxgraphRuntime) {
+        const late = document.createElement('script');
+        late.textContent = "define('late', [], () => 1)";
+        append(late);
+      }
+      append(node);
+    };
+  </script>` });
+  await page.waitForSelector('#fig[data-mounted]', { state: 'attached' });
+  assert.deepEqual(await page.evaluate(() => window.modules), ['late', 'late']);
 });

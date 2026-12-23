@@ -332,33 +332,31 @@
                 document.head.append(style);
             }
             // UMD bundles must install browser globals even on pages using RequireJS.
-            const define = window.define;
-            if (define?.amd) window.define = undefined;
-            try {
-                const loads = js.map((bytes, i) => {
-                    const script = document.createElement('script');
-                    script.async = false;
-                    script.src = URL.createObjectURL(bytes.slice(0, bytes.size, 'text/javascript'));
-                    script.dataset.jsxgraphRuntime = scripts[i];
-                    const loaded = new Promise((resolve, reject) => {
-                        script.onload = () => {
-                            URL.revokeObjectURL(script.src);
-                            resolve();
-                        };
-                        script.onerror = () => {
-                            URL.revokeObjectURL(script.src);
-                            reject(Error('Cannot run ' + scripts[i]));
-                        };
-                    });
-                    document.head.append(script);
-                    return loaded;
+            // Shadow the AMD entry point locally. Other scripts can load concurrently.
+            const loads = js.map((bytes, i) => {
+                const script = document.createElement('script');
+                script.async = false;
+                const source = new Blob(['(function (define) {\n', bytes, '\n}).call(window);'], {
+                    type: 'text/javascript'
                 });
-                const results = await Promise.allSettled(loads);
-                const failed = results.find(result => result.status === 'rejected');
-                if (failed) throw failed.reason;
-            } finally {
-                if (define?.amd) window.define = define;
-            }
+                script.src = URL.createObjectURL(source);
+                script.dataset.jsxgraphRuntime = scripts[i];
+                const loaded = new Promise((resolve, reject) => {
+                    script.onload = () => {
+                        URL.revokeObjectURL(script.src);
+                        resolve();
+                    };
+                    script.onerror = () => {
+                        URL.revokeObjectURL(script.src);
+                        reject(Error('Cannot run ' + scripts[i]));
+                    };
+                });
+                document.head.append(script);
+                return loaded;
+            });
+            const results = await Promise.allSettled(loads);
+            const failed = results.find(result => result.status === 'rejected');
+            if (failed) throw failed.reason;
         })();
         return runtime;
     }
