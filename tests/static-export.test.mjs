@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { crc32 } from 'node:zlib';
 import { loadPlaywright } from './support/browser.mjs';
 import { documentWithBoard, missing, project, render } from './support/static.mjs';
 
@@ -49,6 +50,32 @@ for (const [format, output, suffix] of [['html', 'board.html', '.svg'], ['latex'
     }
   });
 }
+
+test('static PNGs store 288 dpi and three pixels per CSS pixel', { skip: missing }, async t => {
+  const dir = project(t, { 'board.qmd': documentWithBoard('') });
+  const { status, log } = await render(dir, 'board.qmd', 'docx');
+  assert.equal(status, 0, log);
+  const folder = join(dir, '.temp_jsxgraph');
+  const file = readdirSync(folder).find(name => name.endsWith('.png'));
+  const png = readFileSync(join(folder, file));
+
+  // PNG stores pixels per metre on both axes. The pHYs chunk must precede IDAT.
+  const densities = [];
+  for (let start = 8; start < png.length;) {
+    const end = start + 8 + png.readUInt32BE(start);
+    const type = png.toString('ascii', start + 4, start + 8);
+    if (type === 'IDAT') break;
+    if (type === 'pHYs') {
+      assert.equal(png.readUInt32BE(start), 9);
+      assert.equal(png.readUInt32BE(end), crc32(png.subarray(start + 4, end)));
+      densities.push([png.readUInt32BE(start + 8), png.readUInt32BE(start + 12), png[start + 16]]);
+    }
+    start = end + 4;
+  }
+  assert.deepEqual(densities, [[11339, 11339, 1]]);
+  assert.equal(png.readUInt32BE(16), 3 * 320);
+  assert.equal(png.readUInt32BE(20), 3 * 240);
+});
 
 // The two colours occur only in the HTML labels. Inspect painted pixels so a
 // successful screenshot of an empty board cannot make this test pass.
