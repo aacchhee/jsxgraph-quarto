@@ -146,6 +146,10 @@
         if (cfg.lang) node.lang = cfg.lang;
         node.textContent = message;
         host.hidden = true;
+        if (host.style) host.style.display = 'none';
+        const id = host.dataset.description || host.getAttribute?.('aria-describedby');
+        const description = id && document.getElementById(id);
+        if (description) description.hidden = false;
         host.before(node);
         if (error) console.error(error);
     }
@@ -281,6 +285,9 @@
                             lesson.setAttribute('role','alert');
                             lesson.textContent = cfg.messages?.displayError ?? ${JSON.stringify(english.displayError)};
                             lesson.textContent += error.message;
+                            const description = document.getElementById('jsxgraph-description');
+                            description.textContent = cfg.description;
+                            description.hidden = false;
                         }
                     }
                     parent.postMessage({type:'jsxgraph-linked-size',height:document.body.offsetHeight+8},'*');

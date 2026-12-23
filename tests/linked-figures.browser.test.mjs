@@ -101,3 +101,10 @@ check('tall figures and their controls fit in a Reveal slide', async (page, open
   assert.ok(await page.evaluate(() => fig.querySelector('button').getBoundingClientRect().bottom <=
     document.querySelector('.slides').getBoundingClientRect().bottom));
 });
+
+check('failed figures show the authored description beside the error', async (page, open) => {
+  await open({ surface: 'window.mountSurfaceLesson = () => {throw Error("bad scene")}' });
+  await page.waitForSelector('[role=alert]');
+  assert.ok(await page.locator('#desc').isVisible());
+  assert.ok(await page.locator('#fig').isHidden());
+});
