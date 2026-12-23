@@ -68,3 +68,13 @@ check('a loader embedded without its assets explains the failure', async (page, 
   await open({ script: 'data:text/javascript;base64,' + Buffer.from(loader).toString('base64') });
   assert.match(await page.locator('[role=alert]').innerText(), /could not load/);
 });
+
+for (const mode of ['inline', 'eager']) {
+  check('dark Reveal slides give ' + mode + ' figures a white background', async (page, open) => {
+    await open({ mode, before: '<style>body{background:#222;color:white}</style><div class="reveal"><div class="slides"><section>',
+      after: '</section></div></div>' });
+    await page.waitForSelector('#fig[data-mounted], #fig[data-loaded]', { state: 'attached' });
+    const root = mode === 'inline' ? page.locator('#fig') : page.frameLocator('#fig').locator('body');
+    assert.equal(await root.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
+  });
+}

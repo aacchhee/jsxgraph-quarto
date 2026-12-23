@@ -109,7 +109,7 @@
     // Print (CRIT-2): a figure that never mounted (an inline host or a lazy frame not yet scrolled
     // to) prints its description instead of an empty 620 px box.
     placeholder.textContent =
-        '.jsxgraph-scene{display:flow-root}.jsxgraph-scene:not([data-mounted]){min-height:620px}' +
+        '.jsxgraph-scene{display:flow-root;background:white;color:#192e45;color-scheme:light}.jsxgraph-scene:not([data-mounted]){min-height:620px}' +
         '@media print{.jsxgraph-scene:not([data-mounted]),iframe[data-linked]:not([data-loaded]){display:none!important}' +
         '.jsxgraph-scene:not([data-mounted])+noscript+.jsxgraph-description,' +
         'iframe[data-linked]:not([data-loaded])+noscript+.jsxgraph-description{display:block!important}}';
@@ -261,7 +261,7 @@
                 <meta charset="utf-8">
                 <link rel="stylesheet" href="${url('jsxgraph.css')}">
                 <link rel="stylesheet" href="${url('explorer.css')}">
-                <style>body{margin:4px;display:flow-root}</style>
+                <style>body{margin:4px;display:flow-root;background:white;color-scheme:light}</style>
                 <div id="lesson"></div>
                 <p id="jsxgraph-description" hidden></p>
                 ${js.map((file) => '<script src="' + url(file) + '"></script>').join('')}
