@@ -27,7 +27,7 @@ drawn on the surface and stay correct where the strip is glued to itself.
 ## Two surfaces and their intersection
 
 Two graphs in one scene, each in its own colour. The red curve is where they
-meet. Click a surface: the front-most one is picked.
+meet.
 
 ```{.jsxgraph scene="intersect"}
 ```
