@@ -664,6 +664,7 @@ function createSvg({
             else
                 img = pandoc.Image({}, file_svg_path, "")
             end
+            if options.title ~= '' and quarto.doc.is_format("html") then img.attributes.alt = options.title end
 
             local svg_code = pandoc.Para({img})
 
@@ -907,7 +908,9 @@ board%s.reload = function() { window.location.reload(); };
             local class = ' class="'..options.class..'"'
             -- Pandoc writes an empty attribute into EPUB without its value, which is not well-formed XML
             if options.class == '' and quarto.doc.is_format("epub") then class = '' end
-            local iframe = '<iframe '..source..class..' name="iframe'..id..'" allowfullscreen="allowfullscreen"'
+            local title = ''
+            if options.title ~= '' then title = ' title="'..escapeHtmlAttribute(options.title)..'"' end
+            local iframe = '<iframe '..source..class..title..' name="iframe'..id..'" allowfullscreen="allowfullscreen"'
             if options.unit == "%" then
                 iframe = iframe .. ' style="width:'..options.width..options.unit..'; aspect-ratio:'..options.width..'/'..options.height..'; position:relative; margin:0; padding:0; display:block; z-index:1;'..options.style..';"'
             else
@@ -949,6 +952,7 @@ function Pandoc(doc)
         textwidth = '20cm',
         style = 'border:1px solid black; border-radius:10px;',
         class = '',
+        title = '',
         echo = false,
         unit = 'px',
         reload = false,
