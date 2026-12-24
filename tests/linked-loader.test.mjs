@@ -7,20 +7,21 @@ import vm from 'node:vm';
 
 const loader = readFileSync(new URL('../_extensions/jsxgraph/linked-loader.js', import.meta.url), 'utf8');
 
-function page(count = 2, mode = 'lazy') {
+function page(count = 2, mode = 'lazy', { hosts = [], ...globals } = {}) {
   const listeners = new Map(), observers = [];
   const send = (type, event = {}) => listeners.get(type)?.forEach(fn => fn(event));
   const location = new URL('https://example.org/lesson.html');
   const frames = Array.from({ length: count }, (_, i) => {
     const sent = [], id = 'f' + i;
     return { id, sent, getAttribute() {}, dataset: { linked: JSON.stringify({ id, mode, module: 'surface', share: { key: id } }) },
-      contentWindow: { postMessage: message => sent.push(message) } };
+      before(node) { this.message = node.textContent; }, contentWindow: { postMessage: message => sent.push(message) } };
   });
   const ctx = {
     URL, location, history: { replaceState(_state, _title, url) { location.href = url; } },
-    document: { currentScript: { src: location.href }, createElement: () => ({}), head: { append() {} },
+    document: { currentScript: { src: location.href },
+      createElement: () => ({ dataset: {}, setAttribute() {} }), head: { append: node => node.onload?.() },
       getElementById: () => ({textContent: 'x </script> y'}),
-      querySelectorAll: selector => selector.startsWith('iframe') ? frames : [] },
+      querySelectorAll: selector => selector.startsWith('iframe') ? frames : hosts },
     IntersectionObserver: class {
       constructor(callback, options) { if (!options?.rootMargin) observers.push(callback); }
       observe() {}
@@ -32,7 +33,8 @@ function page(count = 2, mode = 'lazy') {
       if (!listeners.has(type)) listeners.set(type, new Set());
       listeners.get(type).add(fn);
     },
-    removeEventListener(type, fn) { listeners.get(type)?.delete(fn); }
+    removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+    ...globals
   };
   ctx.window = ctx;
   vm.runInNewContext(loader, ctx);
@@ -122,4 +124,57 @@ test('a disk page explains local file restrictions and suggests preview', async 
   vm.runInNewContext(loader, ctx);
   await new Promise(resolve => setImmediate(resolve));
   assert.match(host.message, /local files.*quarto preview/i);
+});
+
+test('an entry that makes the hash longer than 8000 characters is not written', () => {
+  const { frames, location, post } = page(3);
+  for (const frame of frames) post(frame, { type: 'jsxgraph-share', key: frame.id, payload: 'A'.repeat(3000) });
+  assert.deepEqual([...location.hash.matchAll(/sx\.(\w+)=/g)].map(m => m[1]), ['f0', 'f1']);
+});
+
+test('a frame height of 10000 px or more, or not above 0, is ignored', () => {
+  const { frames: [frame], post } = page(1);
+  for (const height of [10000, 1e6, 0, -5, NaN, '500']) {
+    post(frame, { type: 'jsxgraph-linked-size', height });
+    assert.equal(frame.height, 102);
+  }
+});
+
+test('inline figures get the contexts that the visible frames leave', async () => {
+  const GLBudget = { max: 0 };
+  const { frames, visible } = page(6, 'lazy', {
+    hosts: [{ dataset: { linked: '{"module":"surface"}' } }], JXG: { GL3D: { GLBudget } },
+    fetch: async () => ({ ok: true, blob: async () => ({ text: async () => '' }) }),
+    Blob: class {}, ResizeObserver: class {},
+    URL: class extends URL { static createObjectURL() { return 'blob:'; } static revokeObjectURL() {} }
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(GLBudget.max, 6);
+  visible(...frames.slice(0, 4));
+  assert.equal(GLBudget.max, 2);
+});
+
+test('a missing file puts the load message in place of the frame', async () => {
+  const { frames: [frame] } = page(1, 'eager', {
+    console: { error() {} }, fetch: async () => ({ ok: false, blob: async () => ({}) })
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(frame.message ?? '', /could not load/);
+  assert.equal(frame.srcdoc, undefined);
+});
+
+test('each new answer in a frame has a higher revision', async () => {
+  const { frames: [frame] } = page(1, 'eager');
+  await new Promise(resolve => setImmediate(resolve));
+  const revisions = [];
+  let change;
+  vm.runInNewContext(frame.srcdoc.match(/<script>([\s\S]+?)<\/script>/)[1], {
+    parent: { postMessage: m => m.type === 'jsxgraph-selection' && revisions.push(m.revision) },
+    document: { body: { clientWidth: 600 }, getElementById: () => ({ querySelectorAll: () => [] }) },
+    ResizeObserver: class { observe() {} }, addEventListener() {}, JXG: { QuartoAssessment: { register() {} } },
+    mountSurfaceLesson: () => ({ answer() {}, onChange(fn) { change = fn; } })
+  });
+  change();
+  change();
+  assert.deepEqual(revisions, [1, 2]);
 });
