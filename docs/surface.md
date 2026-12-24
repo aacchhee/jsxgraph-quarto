@@ -246,6 +246,9 @@ the rest. A frame leaving the viewport returns its slot before another
 frame receives it. Figures without a slot use the CPU wireframe or an
 offscreen snapshot until a context is available.
 
+With `format: dashboard`, put each scene in a card (`::: {.card}`): outside a
+card the layout can shrink a scene to 180 px.
+
 A hidden figure (for example in an inactive tab) waits for a positive layout
 width. The parent accepts size messages only from its own frames. Page
 teardown releases resources. If a local file cannot be loaded, the scene shows
