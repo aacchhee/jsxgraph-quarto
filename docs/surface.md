@@ -62,6 +62,11 @@ the loader's "Cannot display this figure." message.
 Set `filters: [jsxgraph]` and use an empty fenced CodeBlock. This is the node
 type the assessment filters inspect. There is no raw HTML or JavaScript in QMD.
 
+To use the linked scenes with a separate filter for ordinary JSXGraph boards,
+install this copy as `_extensions/jsxgraph-scenes`. Run `jsxgraph-scenes` before
+the ordinary board filter. The `jsxgraph-scenes` copy handles blocks that declare
+`scene` in the fence and passes other blocks on to the next filter.
+
 ````markdown
 ```{.jsxgraph scene="explorer" expression="7xy/e^(x^2+y^2)" x="0.5" y="0.25" overlays="direction"}
 ```

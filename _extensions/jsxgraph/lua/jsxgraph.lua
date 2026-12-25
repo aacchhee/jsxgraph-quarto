@@ -12,6 +12,7 @@ local static_done, static_total, static_start = 0, 0, nil
 local script_path = debug.getinfo(1, "S").source:sub(2)
 local lua_dir = pandoc.path.directory(script_path)
 local extension_dir = pandoc.path.directory(lua_dir)
+local scenes_only = pandoc.path.filename(extension_dir) == "jsxgraph-scenes"
 
 -- Helper function to copy a table
 local function copyTable(obj, seen)
@@ -281,6 +282,7 @@ local function renderJsxgraph(globalOptions, scenes, frame_ids)
 
     function CodeBlock(content)
         if not content.classes:includes("jsxgraph") then return end
+        if scenes_only and not content.attributes.scene then return end
 
         local options = copyTable(globalOptions)
         local attr
@@ -987,7 +989,7 @@ function Pandoc(doc)
         if explicit then frame_ids[explicit] = true end
         if block.classes:includes("jsxgraph") and block.attributes.scene then
             scenes[linkedScenes().module(block.attributes.scene)] = true
-        elseif block.classes:includes("jsxgraph") and
+        elseif not scenes_only and block.classes:includes("jsxgraph") and
            (not quarto.doc.is_format("html") or (block.attributes.out or options.out) == 'svg') then
             static_total = static_total + 1
         end
