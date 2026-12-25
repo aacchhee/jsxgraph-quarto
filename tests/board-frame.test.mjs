@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { inflateRawSync } from 'node:zlib';
 import { loadPlaywright, staticFiles } from './support/browser.mjs';
-import { cleanup, findQuarto, renderProject } from './support/render.mjs';
+import { cleanup, extensionDir, findQuarto, renderProject } from './support/render.mjs';
 
 const quarto = findQuarto();
 const playwright = await loadPlaywright();
@@ -117,4 +117,45 @@ test('the chapter of an EPUB is well-formed, with and without a class', { skip }
     assert.deepEqual(classes, text === head ? [null, null] : ['mine', 'mine']);
     assert.deepEqual(sources, ['data:', 'data:'], 'XML reads the line breaks in srcdoc as spaces');
   }
+});
+
+// The title of the document, and one of a block with the characters that matter in an attribute
+const COMMON = 'Größe & mehr', TITLE = 'The "unit" <circle> & 100% Fläche';
+const titled = head.replace('jsxgraph:\n', 'jsxgraph:\n  title: ' + COMMON + '\n');
+const title = 'title="' + TITLE.replaceAll('"', '\\"') + '"';
+
+test('the title of a board is on its frame', { skip }, async (t) => {
+  const text = titled + board(title) + board('title=""') + board();
+  const page = await open(t, render(t, text), browsers[0]);
+  const titles = () => [...document.querySelectorAll('iframe')].map((f) => f.getAttribute('title'));
+  assert.deepEqual(await page.evaluate(titles), [TITLE, null, COMMON]);
+
+  const book = renderProject({ quarto, files: { 'a.qmd': text }, doc: 'a.qmd', extraArgs: ['--to', 'epub'] });
+  t.after(() => cleanup(book.dir));
+  assert.equal(book.status, 0, book.stderr);
+  const chapter = unzip(readFileSync(join(book.dir, 'a.epub')), 'EPUB/text/ch001.xhtml');
+  assert.deepEqual(await page.evaluate((xml) => [...new DOMParser().parseFromString(xml, 'application/xhtml+xml')
+    .querySelectorAll('iframe')].map((f) => f.getAttribute('title')), chapter), [TITLE, null, COMMON]);
+
+  const plain = await open(t, render(t, head + board()), browsers[0]);
+  assert.deepEqual(await plain.evaluate(titles), [null]);
+});
+
+test('the title of a board describes its exported picture', { skip }, async (t) => {
+  const entry = import.meta.resolve(process.env.JXG_TEST_PLAYWRIGHT || 'playwright');
+  const svg = (attrs = '') => board('out="svg" dom="playwright" ' + attrs);
+  const files = {
+    // The exporter imports Playwright from the folder of the document
+    'node_modules/playwright/package.json': '{"type": "module", "exports": "./index.js"}',
+    'node_modules/playwright/index.js': `import * as all from ${JSON.stringify(entry)};\nexport const chromium = (all.default ?? all).chromium;\n`,
+    'a.qmd': titled.replace('src_jxg: bundled', 'src_jxg: ' + JSON.stringify(join(extensionDir, 'resources/js/jsxgraphcore.js')))
+      .replace('src_css: bundled', 'src_css: "data:text/css,"') +
+      '\n::: {#fig-one}\n' + svg('title="Inside"') + '\nThe caption\n:::\n' + svg('title=""') +
+      '\n::: {layout-ncol=2}\n' + svg(title) + svg() + ':::\n'
+  };
+  const r = renderProject({ quarto, files, doc: 'a.qmd' });
+  t.after(() => cleanup(r.dir));
+  assert.equal(r.status, 0, r.stderr);
+  const page = await open(t, r, browsers[0]);
+  assert.deepEqual(await page.$$eval('main img', (images) => images.map((i) => i.naturalWidth > 0 && i.getAttribute('alt'))), ['Inside', null, TITLE, COMMON]);
 });

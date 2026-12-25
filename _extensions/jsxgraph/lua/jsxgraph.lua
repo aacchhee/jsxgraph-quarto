@@ -747,7 +747,9 @@ function createSvg({
                 static_done, static_total, math.floor(100 * static_done / math.max(static_total, 1)),
                 os.time() - board_start, os.time() - static_start))
 
-            local picture = pandoc.Para({pandoc.Image({}, image_path, "")})
+            local img = pandoc.Image({}, image_path, "")
+            if options.title ~= '' and quarto.doc.is_format("html") then img.attributes.alt = options.title end
+            local picture = pandoc.Para({img})
 
             if options.echo then
                 local codeBlock = pandoc.CodeBlock(content.text, {class='javascript'})
@@ -999,7 +1001,9 @@ board%s.reload = function() { window.location.reload(); };
             local class = ' class="'..options.class..'"'
             -- Pandoc writes an empty attribute into EPUB without its value, which is not well-formed XML
             if options.class == '' and quarto.doc.is_format("epub") then class = '' end
-            local iframe = '<iframe '..source..class..' name="iframe'..id..'" allowfullscreen="allowfullscreen"'
+            local title = ''
+            if options.title ~= '' then title = ' title="'..escapeHtmlAttribute(options.title)..'"' end
+            local iframe = '<iframe '..source..class..title..' name="iframe'..id..'" allowfullscreen="allowfullscreen"'
             if options.unit == "%" then
                 iframe = iframe .. ' style="width:'..options.width..options.unit..'; aspect-ratio:'..options.width..'/'..options.height..'; position:relative; margin:0; padding:0; display:block; z-index:1;'..options.style..';"'
             else
@@ -1041,6 +1045,7 @@ function Pandoc(doc)
         textwidth = '20cm',
         style = 'border:1px solid black; border-radius:10px;',
         class = '',
+        title = '',
         echo = false,
         unit = 'px',
         reload = false,

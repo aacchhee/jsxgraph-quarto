@@ -118,6 +118,7 @@ filters:
 | `src_mjx`      | URL of the MathJax file (a local path is not loaded); an empty value leaves MathJax out. | jsDelivr, latest MathJax 4.x |
 | `src_mjx_preload` | URL or local path of a script that runs before the MathJax script (interactive output only; see [Configuring MathJax before it loads](#configuring-mathjax-before-it-loads)). | none |
 | `style`        | Custom CSS (e.g. `border: 5px solid red; border-radius: 10px;`). | `border:1px solid black; border-radius:10px;` |
+| `title`        | Name of the board for screen readers: the title of the `<iframe>`, or the description of an exported picture (HTML, revealjs, dashboard and EPUB only). | none |
 | `textwidth`    | Absolute textwidth  (e.g. `15.5cm`, `5in`).                                    | `20cm`   |
 | `unit`         | Unit for `width` and `height` (e.g. `px`, `em`, `rem`, `cm`, `mm`, `in`, `pt`); `%` makes both a percentage of the width of the text. | `px`     |
 | `width`        | Width as a number without a unit (e.g. `500`), see `unit`.                     | —        |
