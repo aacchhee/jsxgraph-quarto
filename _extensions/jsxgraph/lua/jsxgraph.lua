@@ -282,7 +282,7 @@ local function renderJsxgraph(globalOptions, scenes, frame_ids)
 
     function CodeBlock(content)
         if not content.classes:includes("jsxgraph") then return end
-        if scenes_only and not content.attributes.scene then return end
+        if scenes_only and not (content.attributes.scene or globalOptions.scene) then return end
 
         local options = copyTable(globalOptions)
         local attr
