@@ -33,7 +33,7 @@ if (JXG.QuartoAssessment) editor.register();
 #|       # Left face at 900 mm. The sensor is 80 mm ahead of the axle.
 #|       distance = 900 - (pose["x"] + 80)
 #|       if abs(distance - 200) <= 5:
-#|           return {"score": 1, "feedback": "Correct. The sensor is 20 cm from the wall."}
+#|           return {"score": 1, "feedback": "The sensor is within 5 mm of the target."}
 #|       return {"score": 0, "feedback": "Move closer." if distance > 200 else "Move back."}
 
 Drag the robot until its **sensor** is 20 cm from the orange wall.
