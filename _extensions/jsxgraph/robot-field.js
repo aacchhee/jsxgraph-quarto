@@ -26,7 +26,21 @@
     requireValue([1, -1].includes(p.sign), 'direction');
     requireValue(Array.isArray(p.sensors) && p.sensors.length === 4 &&
       [...p.sensors].every(d => devices.includes(d)), 'sensor ports');
-    return {model: p.model, ports: p.ports, sign: p.sign,
+    const options = {};
+    if (p.model === 'bare') {
+      requireValue(!p.ports && Array.isArray(p.motors) && p.motors.length <= 4 &&
+        new Set(p.motors).size === p.motors.length &&
+        [...p.motors].every(m => typeof m === 'string' && /^[A-D]$/.test(m)), 'motor ports');
+      options.motors = [...p.motors];
+    }
+    if (p.colorOrder !== undefined) {
+      const ports = p.sensors.flatMap((kind,i) => kind === 'color' ? [i+1] : []);
+      requireValue(Array.isArray(p.colorOrder) && p.colorOrder.length === ports.length &&
+        ports.every(n => p.colorOrder.includes(n)), 'colour port order');
+      options.colorOrder = [...p.colorOrder];
+    }
+    return {model: p.model, ports: p.ports, sign: p.sign, ...options,
+      driveRatio: number(p.driveRatio === undefined ? 1 : p.driveRatio, .05, 10, 'drive ratio'),
       diameter: number(p.diameter, 20, 120, 'diameter'),
       spacing: number(p.spacing, 60, 250, 'spacing'), sensors: [...p.sensors],
       rangeOffset: number(p.rangeOffset, 0, radius(p), 'range offset'),
@@ -36,7 +50,17 @@
   function robot(options = {}) {
     return profile({model: '', ports: '', sign: 1, diameter: 56, spacing: 120,
       sensors: ['touch', 'gyro', 'color', 'ultrasonic'], rangeOffset: 80,
-      colorOffset: 60, sideOffset: 0, ...options});
+      colorOffset: 60, sideOffset: 0,
+      ...(options.model === 'bare' ? {motors: [], sensors: ['', '', '', '']} : {}), ...options});
+  }
+  function preset(catalogue, id) {
+    requireValue(catalogue && Object.hasOwn(catalogue,id), 'unknown robot ' + id);
+    const entry = catalogue[id];
+    const required = ['ports','sign','diameter','spacing','sensors'];
+    const known = [...required,'colorOrder','rangeOffset','colorOffset','sideOffset','driveRatio'];
+    requireValue(entry && required.every(k => Object.hasOwn(entry,k)) &&
+      Object.keys(entry).every(k => known.includes(k)), 'settings for ' + id);
+    return robot({...entry, model:id});
   }
   function objects(items) {
     requireValue(Array.isArray(items) && items.length <= 24, 'items');
@@ -73,7 +97,14 @@
   function encode(setup, fieldOnly = false) {
     return field(setup.items, setup, fieldOnly ? undefined : setup, setup.layout);
   }
+  function encodeRobot(setup) {
+    return {format:'robot-profile', version:VERSION, units:'mm', robot:profile(setup)};
+  }
   function decode(doc, current = robot()) {
+    if (doc?.format === 'robot-profile') {
+      requireValue(doc.version === VERSION && doc.units === 'mm' && doc.robot && current.items, 'profile');
+      return decode(field(current.items, current, doc.robot, current.layout));
+    }
     requireValue(doc && doc.format === FORMAT && doc.version === VERSION && doc.units === 'mm', 'format or version');
     const f = doc.field;
     requireValue(f && f.width === W && f.height === H && Array.isArray(f.items) &&
@@ -110,7 +141,9 @@
     element.tabIndex = 0;
     const editable = options.editable ?? 'robot';
     requireValue(['robot', 'all', false].includes(editable), 'editing mode');
-    let setup = options.setup || decode(options.document || field(), options.robot);
+    const source = options.document || JXG.RobotField.course || field();
+    const selectedRobot = options.robot || JXG.RobotField.courseRobot;
+    let setup = options.setup || decode(selectedRobot ? {...source, robot:selectedRobot} : source);
     let selected = -1, pose = null, trail = [], drag = null;
     const limits = [0, 0, W, -H];
     const board = JXG.JSXGraph.initBoard(element.id, {
@@ -121,7 +154,7 @@
     });
     const cm = options.cm || 'cm';
     const interactive = index => editable === 'all' || (editable === 'robot' && index === -1);
-    let chassis = [], tiles = [], sight, spot, readout, halo, route, scale;
+    let chassis = [], tiles = [], sight, spot, readout, badge, halo, route, scale;
     const empty = {fixed: true, highlight: false, withLabel: false, strokeWidth: 0, name: ''};
 
     // Board objects use Cartesian coordinates. Only this layer flips y.
@@ -165,6 +198,7 @@
       route = shape([], 'none', 4, {strokeColor: '#5841ce', strokeWidth: 3});
       sight = shape([], 'none', 5, {dash: 2, strokeColor: '#007b85', strokeWidth: 2.5});
       spot = shape([], '#007b85', 5);
+      badge = shape([], '#006972', 9, {strokeColor:'white', strokeWidth:1.5});
       readout = label('', 9);
     }
     function makeRobot() {
@@ -175,15 +209,19 @@
         return curve;
       };
       halo = part(disk(0,0,radius(s)), '#e2e8f0', {fillOpacity: 0.18, strokeWidth: 2.2});
-      part(box(0,0,68,s.spacing), '#97abc0');
+      if (s.model !== 'bare') part(box(0,0,68,s.spacing), '#97abc0');
       const tyre = s.model === 'bobb3e' ? 126 : Math.max(52, s.diameter);
-      for (const side of [-1,1]) {
+      if (s.model !== 'bare') for (const side of [-1,1]) {
         const y = side * s.spacing / 2;
         part(box(0,y,tyre,26), '#223246');
         const tread = [];
         for (let k = 8; k < tyre; k += 13)
           tread.push([k-tyre/2,y-11], [k-tyre/2,y+11], [NaN,NaN]);
         part(tread, 'none', {strokeColor: '#627589', strokeWidth: 1.5});
+      }
+      if (s.model === 'bobb3e') {
+        for (const y of [-36,36]) part(box(84,y,84,10), '#4d5e74');
+        part(box(55,0,11,80), '#d44336');
       }
       part(box(-5,0,120,82), '#f8fafc', {strokeColor:'#42536b', strokeWidth:2});
       part(box(-28,0,51,54), '#24364b');
@@ -218,7 +256,7 @@
       const ir = s.sensors.indexOf('infrared') + 1;
       const length = pose ? pose.range : range(s);
       if ((!ultrasonic && !ir) || length == null) {
-        put(sight, []); put(spot, []); readout.setText('');
+        put(sight, []); put(spot, []); put(badge, []); readout.setText('');
         return;
       }
       const along = (d, offset = 0) => [p.x + dx * d - dy * offset, p.y + dy * d + dx * offset];
@@ -226,11 +264,13 @@
       put(sight, [along(s.rangeOffset), tip]);
       put(spot, disk(tip[0],tip[1],9));
       const middle = s.rangeOffset + length / 2;
-      const places = [-130,130,-210,210].map(d => along(middle,d))
+      const places = [0, -180, 180].flatMap(shift => [-130,130].map(d => along(middle+shift,d)))
         .map(([x,y]) => [clamp(x,100,W-100), clamp(y,45,H-45)]);
       const clear = ([x,y]) => Math.hypot(x-p.x,y-p.y) > radius(s) + 45 &&
         !s.items.some(o => Math.abs(o.x-x) < o.w/2+94 && Math.abs(o.y-y) < o.h/2+38);
       const [x,y] = places.find(clear) || places[0];
+      const px = Math.max(1, 350 / board.canvasWidth);
+      put(badge, box(x, y, px*185, px*70));
       readout.setPosition(JXG.COORDS_BY_USER, [x,-y]);
       const proximity = pose?.sensors?.['proximity' + ir] ?? Math.min(100,Math.round(length/7));
       readout.setText(ultrasonic ? (length/10 + ' ' + cm) : ('IR ' + proximity));
@@ -282,7 +322,7 @@
         board.resizeContainer(w, h, true, true);
       board.setBoundingBox(limits, true);
       scale.setAttribute({fontSize: clamp(w/43, 10, 22)});
-      readout.setAttribute({fontSize: clamp(w/37, 11, 24), strokeColor:'#006972'});
+      readout.setAttribute({fontSize: clamp(w/37, 11, 24), strokeColor:'#fff'});
       paint();
     }
 
@@ -365,5 +405,5 @@
       }
     };
   }
-  JXG.RobotField = {wall, strip, start, field, robot, encode, decode, range, createBoard};
+  JXG.RobotField = {wall, strip, start, field, robot, preset, encode, encodeRobot, decode, range, createBoard};
 })(JXG);
