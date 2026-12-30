@@ -694,10 +694,10 @@ board%s.reload = function() { window.location.reload(); };
                (options.src_css ~= '' and not options.src_css:match("^http")) then
                 loadBase64Files()
             end
-            if not options.src_jxg:match("^http") then options.src_jxg = JSXGRAPH_BASE64 end
+            if robot_core then options.src_jxg = robot_core
+            elseif not options.src_jxg:match("^http") then options.src_jxg = JSXGRAPH_BASE64 end
             if options.src_css ~= '' and not options.src_css:match("^http") then options.src_css = CSS_BASE64 end
 
-            if robot_core then options.src_jxg = robot_core end
             local assessment_id = options.assessment_id or options.iframe_id or id
             if not GRAPH_EDITOR_JS then
                 GRAPH_EDITOR_JS = ioRead(joinPath(extension_dir, "graph-editor.js"))
