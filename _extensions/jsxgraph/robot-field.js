@@ -27,6 +27,7 @@
     requireValue(Array.isArray(p.sensors) && p.sensors.length === 4 &&
       [...p.sensors].every(d => devices.includes(d)), 'sensor ports');
     const options = {};
+    if (p.colorSpacing !== undefined) options.colorSpacing = number(p.colorSpacing, 0, 250, 'colour spacing');
     if (p.model === 'bare') {
       requireValue(!p.ports && Array.isArray(p.motors) && p.motors.length <= 4 &&
         new Set(p.motors).size === p.motors.length &&
@@ -57,7 +58,7 @@
     requireValue(catalogue && Object.hasOwn(catalogue,id), 'unknown robot ' + id);
     const entry = catalogue[id];
     const required = ['ports','sign','diameter','spacing','sensors'];
-    const known = [...required,'colorOrder','rangeOffset','colorOffset','sideOffset','driveRatio'];
+    const known = [...required,'colorOrder','colorSpacing','rangeOffset','colorOffset','sideOffset','driveRatio'];
     requireValue(entry && required.every(k => Object.hasOwn(entry,k)) &&
       Object.keys(entry).every(k => known.includes(k)), 'settings for ' + id);
     return robot({...entry, model:id});
@@ -236,7 +237,7 @@
       }
       const n = s.sensors.filter(d => d === 'color').length;
       for (let k = 0; k < n; k++)
-        part(disk(s.colorOffset,s.sideOffset+(k-(n-1)/2)*64,10), '#ee3243',
+        part(disk(s.colorOffset,s.sideOffset+(k-(n-1)/2)*(s.colorSpacing ?? 64),10), '#ee3243',
           {strokeColor:'white', strokeWidth:1});
     }
     function rebuild() {
