@@ -46,9 +46,8 @@ return function(options, extension_dir, readBinary, searchDirs, output)
                 entry[key] = assert(tonumber(pandoc.utils.stringify(value)), "Expected a number for " .. key)
             end
         end
-        local selection = literal(quarto.json.encode({[name]=entry}))
-        js = js .. "\nJXG.RobotField.courseRobot = JXG.RobotField.preset(" ..
-            selection .. ", " .. literal(quarto.json.encode(name)) .. ");"
+        local selection = {catalogue={[name]=entry}, id=name}
+        js = js .. "\nJXG.RobotField.selection = " .. literal(quarto.json.encode(selection)) .. ";"
     end
     options.src_jxg_post = "data:text/javascript;base64," .. quarto.base64.encode(js) ..
         " " .. (options.src_jxg_post or "")

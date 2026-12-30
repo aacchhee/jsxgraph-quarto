@@ -15,7 +15,7 @@ jsxgraph:
 
 ```{.jsxgraph robot_field="robot-field.json" assessment_id="parking" width="100" aspect_ratio="1400/720" unit="%" style="border:1px solid #b5c4d5;border-radius:14px;background:#f8fafc"}
 const editor = JXG.RobotField.createBoard(BOARDID);
-editor.register();
+if (JXG.QuartoAssessment) editor.register();
 ```
 
 ```{math-exercise}
@@ -28,7 +28,7 @@ editor.register();
 #|       pose = response.get("pose") if isinstance(response, dict) else None
 #|       valid = isinstance(pose, dict) and response.get("version") == 1
 #|       valid = valid and all(type(pose.get(k)) in (int, float) for k in ("x","y","heading"))
-#|       if not valid or pose["heading"] != 0 or not 80 <= pose["x"] <= 820 or not 155 <= pose["y"] <= 565:
+#|       if not valid or pose["heading"] != 0 or not 80 <= pose["x"] <= 820 or not 150 <= pose["y"] <= 570:
 #|           return {"score": 0, "feedback": "Face the long side of the orange wall."}
 #|       # Left face at 900 mm. The sensor is 80 mm ahead of the axle.
 #|       distance = 900 - (pose["x"] + 80)
@@ -37,5 +37,5 @@ editor.register();
 #|       return {"score": 0, "feedback": "Move closer." if distance > 200 else "Move back."}
 
 Drag the robot until its **sensor** is 20 cm from the orange wall.
-Aim within 5 mm. Use the arrow keys for 1 cm steps, or Shift with an arrow for 1 mm.
+Aim within 5 mm. Feedback refers to the last position you checked. Use the arrow keys for 1 cm steps, or Shift with an arrow for 1 mm.
 ```
