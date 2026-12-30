@@ -85,7 +85,7 @@
       const y = number(item.y, h / 2, H - h / 2, 'item y');
       if (item.type === 'wall') return wall(x, y, w, h);
       requireValue(Number.isInteger(item.color), 'strip colour');
-      return strip(x, y, w, h, number(item.color, 1, 7, 'strip colour'));
+      return strip(x, y, w, h, number(item.color, 1, 7, 'strip colour'), item.reflection);
     });
   }
   function blocked(s) {
