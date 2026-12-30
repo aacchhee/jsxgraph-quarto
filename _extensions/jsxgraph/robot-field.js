@@ -9,7 +9,20 @@
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
   const radius = bot => Math.max(80, bot.spacing / 2 + 8);
   const wall = (x, y, w, h) => ({type: 'wall', x, y, w, h});
-  const strip = (x, y, w, h, color = 1) => ({type: 'strip', x, y, w, h, color});
+  const reflection = [0,8,22,35,62,47,78,17];
+  function strip(x, y, w, h, color = 1, reflectance) {
+    const patch = {type:'strip', x, y, w, h, color};
+    if (reflectance !== undefined) {
+      requireValue(Number.isInteger(reflectance), 'strip reflection');
+      patch.reflection = number(reflectance, 0, 100, 'strip reflection');
+    }
+    return patch;
+  }
+  function paintStrip(item) {
+    if (item.reflection === undefined || ![1,6].includes(item.color)) return palette[item.color];
+    const shade = Math.round(255 * item.reflection / 100);
+    return 'rgb(' + [shade,shade,shade].join(',') + ')';
+  }
   const start = (x = 220, y = 360, heading = 0) => ({x, y, heading});
 
   function requireValue(ok, name) {
@@ -260,7 +273,7 @@
       chassis = [];
       setup.items.forEach((item, i) => {
         const solid = item.type === 'wall';
-        const tile = shape([], solid ? '#e86146' : palette[item.color], solid ? 3 : 2,
+        const tile = shape([], solid ? '#e86146' : paintStrip(item), solid ? 3 : 2,
           {strokeWidth: 1}, i);
         tiles.push(tile);
       });
@@ -310,7 +323,7 @@
       board.unsuspendUpdate();
     }
     function signature(s) {
-      return JSON.stringify([profile(s), s.items.map(i => [i.type, i.color])]);
+      return JSON.stringify([profile(s), s.items.map(i => [i.type, i.color, i.reflection])]);
     }
     let rendered = signature(setup);
     function setSetup(next, index = -1) {
@@ -423,5 +436,5 @@
       }
     };
   }
-  JXG.RobotField = {wall, strip, start, field, robot, preset, encode, encodeRobot, decode, range, createBoard};
+  JXG.RobotField = {wall, strip, reflection, start, field, robot, preset, encode, encodeRobot, decode, range, createBoard};
 })(typeof JXG === 'undefined' ? module.exports : JXG);
