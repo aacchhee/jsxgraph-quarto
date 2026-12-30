@@ -406,4 +406,4 @@
     };
   }
   JXG.RobotField = {wall, strip, start, field, robot, preset, encode, encodeRobot, decode, range, createBoard};
-})(JXG);
+})(typeof JXG === 'undefined' ? module.exports : JXG);
