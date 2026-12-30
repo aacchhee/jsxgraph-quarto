@@ -1,0 +1,15 @@
+{
+  "format": "robot-field",
+  "version": 1,
+  "units": "mm",
+  "field": {
+    "width": 1400,
+    "height": 720,
+    "layout": "track",
+    "items": [
+      {"type": "wall", "x": 925, "y": 360, "w": 50, "h": 420},
+      {"type": "strip", "x": 570, "y": 360, "w": 50, "h": 420, "color": 1}
+    ]
+  },
+  "start": {"x": 220, "y": 360, "heading": 0}
+}

@@ -305,6 +305,11 @@ local function renderJsxgraph(globalOptions)
         local out = 'svg'
         if quarto.doc.is_format("html") then out = options.out end
         if isNonemptyString(options.echo) then options.echo = options.echo=="true" end
+        local robot_core
+        if options.robot_field and options.robot_field ~= "false" then
+            local robot = dofile(joinPath(lua_dir, "robot-field.lua"))
+            robot_core = robot(options, extension_dir, readBinary, preloadSearchDirs, out)
+        end
         local src_extra, src_extra_js = resolveSrcExtra(options)
 
         if out == 'svg' then
@@ -692,6 +697,7 @@ board%s.reload = function() { window.location.reload(); };
             if not options.src_jxg:match("^http") then options.src_jxg = JSXGRAPH_BASE64 end
             if options.src_css ~= '' and not options.src_css:match("^http") then options.src_css = CSS_BASE64 end
 
+            if robot_core then options.src_jxg = robot_core end
             local assessment_id = options.assessment_id or options.iframe_id or id
             if not GRAPH_EDITOR_JS then
                 GRAPH_EDITOR_JS = ioRead(joinPath(extension_dir, "graph-editor.js"))
